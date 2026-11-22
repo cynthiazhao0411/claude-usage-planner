@@ -80,7 +80,9 @@ function calc() {
   return { ws, idx, W, B, bonus, tot, daily: B[idx], before, cum, left: cum - S.used, dayUsed: Math.max(0, S.used - before),
            pace: before + B[idx] * frac, now };
 }
-const dayLevel = c => { const r = c.cum > 0 ? S.used / c.cum : 2; return r >= 1 ? 2 : r >= 0.8 ? 1 : 0; };
+// Traffic-light level, judged against TODAY'S budget (not the cumulative total, whose 20% grows past a whole day late in the week):
+// red = today's budget is used up (used >= cum), amber = 80% or more of today's budget used, green otherwise.
+const dayLevel = c => { const b = c.B[c.idx]; return !(b > 0) || r6(c.dayUsed - b) >= 0 ? 2 : r6(c.dayUsed - 0.8 * b) >= 0 ? 1 : 0; };
 
 function render() {
   const T = t(), c = calc(), lv = dayLevel(c), left = c.left;

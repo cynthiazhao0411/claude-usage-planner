@@ -37,3 +37,16 @@
 - app.js calc(): days 1-6 = floor(100 * weight / total) = 14% each; the rounded-off remainder (`bonus`, 2%) is added to day 7 only -> 16%, total exactly 100. Cumulative budget of days 1-6 tops out at 84%, so the bonus cannot be spent early. Carry-over, weekly reset, Weekly Usage and Gist sync unchanged.
 - Day 7: head reads "今天 16%（基础 14% + 奖励 2%）" and a new #bonus line shows "恭喜你坚持到最后一天！奖励 2% 额度。" (index.html/style.css; hidden on days 1-6). sw.js cache cup-v28 -> cup-v29.
 - budget.test.js updated for 14x6+16, sum 100, cum <= 84 on days 1-6, bonus message, bonus not spendable on day 6.
+
+# planner cup-v30: bonus line in small windows + traffic light judged against today's budget
+- #bonus moved into the gauge card (no longer `.full`), so "恭喜你坚持到最后一天！奖励 2% 额度。" shows in the mini popup and medium window too (still day 7 only, one element).
+- dayLevel(): green/amber/red now compares TODAY'S used part (dayUsed) with today's budget: amber at >= 80% of today's budget, red when it is used up (red boundary identical to before). Before, amber was "used >= 80% of the cumulative total", which on day 7 meant 20% left (more than a whole day) still read "快到今日线了". Days 2-6 amber now starts at 80% of that day's 14%, day 1 unchanged.
+- sw.js cache cup-v29 -> cup-v30; budget.test.js 42 checks.
+
+# extension 1.4.0: toolbar badge = daily remaining
+- extension/budget.js (new)  Pure function badge(used, resetAt, now): today's remaining budget (whole %, rounded DOWN; over budget shows "-N", rounded UP) and the traffic-light level (green < 80% of today's budget used, amber >= 80%, red = used up). Same maths as app.js calc()/dayLevel().
+- extension/background.js  Badge on a good reading now uses budget.js instead of the weekly %: green #0f8a6d / amber #d98a00 / red #c42746 (the planner's colours). "?" (not read) and "!" (token / write error) badges unchanged. Gist writes, parsing, popup, planner: unchanged. manifest version 1.4.0 (was 1.3.1).
+- tools/test-extension/badge.test.js (new)  hand-checked cases + 182-combination parity check against the real planner; sync.test.js stub: importScripts accepts several files, badge assertion updated.
+
+# extension 1.4.0 (colour rule update)
+- Badge colour by share of TODAY's budget used: <=50% green, 51-70% yellow, >=71% red (over budget = red). Badge only; planner page colours unchanged.

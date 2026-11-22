@@ -29,7 +29,7 @@ const chromeStub = {
   action: { setBadgeText: ({ text }) => { badgeText = text; }, setBadgeBackgroundColor() {} },
   runtime: { onMessage: { addListener: f => { listener = f; } }, onInstalled: { addListener() {} }, onStartup: { addListener() {} } }, tabs: { query: async () => [] }, scripting: { executeScript: async () => {} },
 };
-const ctx = vm.createContext({ chrome: chromeStub, fetch: fakeFetch, console, Date, Math, JSON, Promise, setTimeout, importScripts: f => vm.runInContext(fs.readFileSync(path.join(EXT, f), "utf8"), ctx), self: null });
+const ctx = vm.createContext({ chrome: chromeStub, fetch: fakeFetch, console, Date, Math, JSON, Promise, setTimeout, importScripts: (...fs_) => fs_.forEach(f => vm.runInContext(fs.readFileSync(path.join(EXT, f), "utf8"), ctx)), self: null });
 ctx.self = ctx; ctx.globalThis = ctx;
 vm.runInContext(fs.readFileSync(path.join(EXT, "background.js"), "utf8"), ctx);
 const send = m => new Promise(res => { listener({ type: "reading", ...m }, {}, res); });
@@ -62,7 +62,7 @@ const used = () => JSON.parse(gist.files["usage.json"].content);
 
   // C. changed
   calls.length = 0; await send(await read("weekly66_session54"));
-  check("Weekly changed 65 -> 66 -> Gist updated to 66", used().used === 66 && writes().length === 1 && badgeText === "66", `gist used=${used().used}, badge=${badgeText}`);
+  check("Weekly changed 65 -> 66 -> Gist updated to 66", used().used === 66 && writes().length === 1 && badgeText === ctx.CUP_budget.badge(66, { dow: 1, hh: 0, mm: 0 }, Date.now()).text, `gist used=${used().used}, badge=${badgeText}`);
 
   // C2. weekly same, only reset changed -> written; relative reset text -> existing dow/hh/mm kept
   calls.length = 0; await send(await read("reset_fri"));

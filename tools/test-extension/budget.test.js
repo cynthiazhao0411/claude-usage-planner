@@ -17,17 +17,17 @@ const check = (name, ok, detail = "") => { if (!ok) failed++; console.log(`${ok 
   const URL = "http://localhost:" + srv.address().port + "/index.html";
   const b = await chromium.launch();
   // Weekly reset Monday 00:00 (default) unless a case says otherwise. 2026-11-23 is a Monday. Timezone UTC.
-  async function open(iso, state) {
-    const ctx = await b.newContext({ serviceWorkers: "block", timezoneId: "UTC" });
+  async function open(iso, state, o = {}) {
+    const ctx = await b.newContext({ serviceWorkers: "block", timezoneId: "UTC", viewport: o.viewport || { width: 1280, height: 720 } });
     await ctx.addInitScript(([iso, st]) => {
       const T = new Date(iso).getTime(), RD = Date;
       window.Date = class extends RD { constructor(...a) { if (a.length === 0) super(T); else super(...a); } static now() { return T; } };
       localStorage.setItem("cup.v2", JSON.stringify(st));
     }, [iso, { dow: 1, hh: 0, mm: 0, ts: 0, seen: { x: 1 }, ...state }]);
-    const page = await ctx.newPage(); await page.goto(URL); await page.waitForTimeout(300);
+    const page = await ctx.newPage(); await page.goto(URL + (o.mini ? "?mini" : "")); await page.waitForTimeout(300);
     const v = {
       calc: await page.evaluate(() => { const c = calc(); return { daily: c.daily, B: c.B, bonus: c.bonus, before: c.before, cum: c.cum, left: c.left, dayUsed: c.dayUsed, idx: c.idx }; }),
-      left: await page.locator("#left").textContent(), label: await page.locator(".gc .t").textContent(), head: await page.locator("#head").textContent(),
+      left: await page.locator("#left").textContent(), pillText: await page.locator("#pill").textContent(), mode: await page.evaluate(() => document.documentElement.dataset.mode), label: await page.locator(".gc .t").textContent(), head: await page.locator("#head").textContent(),
       msg: await page.locator("#msg").textContent(), wkl: await page.locator("#wkl").textContent(), wkused: await page.locator("#wkused").textContent(),
       pill: await page.locator("#pill").getAttribute("title"), bonusVisible: await page.locator("#bonus").isVisible(), bonusText: await page.locator("#bonus").textContent(), cols: await page.locator("#cols").innerText(),
       ls: await page.evaluate(() => JSON.parse(localStorage.getItem("cup.v2"))), page, ctx,
@@ -85,6 +85,35 @@ const check = (name, ok, detail = "") => { if (!ok) failed++; console.log(`${ok 
   v = await open("2026-11-29T12:00:00Z", { used: 84 });
   check("Sun dayUsed counts from 84: used 84 -> dayUsed 0, left 16", v.calc.dayUsed === 0 && v.calc.left === 16, JSON.stringify(v.calc));
   await done(v);
+
+  // 4b. Bonus message also shows in the small popup (mini) and the medium window, and only once
+  v = await open("2026-11-29T12:00:00Z", { used: 80 }, { mini: true, viewport: { width: 396, height: 529 } });
+  check("mini popup, day 7: bonus message visible with the exact text", v.mode === "mini" && v.bonusVisible && v.bonusText === "恭喜你坚持到最后一天！奖励 2% 额度。", `${v.mode} ${v.bonusVisible} ${v.bonusText}`);
+  check("mini popup, day 7, used 80: 20% left and the pill is green '宽松，放心用' (not 快到今日线了)", v.left === "20%" && v.pillText === "宽松，放心用", `${v.left} ${v.pillText}`);
+  await done(v);
+  v = await open("2026-11-29T12:00:00Z", { used: 80 }, { viewport: { width: 700, height: 500 } });
+  check("medium window, day 7: bonus message visible", v.mode === "medium" && v.bonusVisible, `${v.mode} ${v.bonusVisible}`);
+  check("exactly one bonus element on the page", await v.page.locator("#bonus").count() === 1);
+  await done(v);
+  v = await open("2026-11-28T12:00:00Z", { used: 60 }, { mini: true, viewport: { width: 396, height: 529 } });
+  check("mini popup, day 6: no bonus message", !v.bonusVisible, v.bonusText);
+  await done(v);
+
+  // 4c. Traffic light is judged against TODAY'S budget: amber from 80% of today's slice, red when it is used up
+  const lvl = async (iso, used) => { const x = await open(iso, { used }); const r = `${x.pillText}|${x.left}`; await done(x); return r; };
+  const G = "宽松，放心用", A = "快到今日线了", R = "已超计划";
+  const cases = [
+    ["Mon used 11 (79% of 14)", "2026-11-23T10:00:00Z", 11, G + "|3%"],
+    ["Mon used 11.2 (exactly 80%)", "2026-11-23T10:00:00Z", 11.2, A + "|2%"],
+    ["Mon used 14 (budget used up)", "2026-11-23T10:00:00Z", 14, R + "|0%"],
+    ["Thu (day 4) used 46: 4 of today's 14 used", "2026-11-26T12:00:00Z", 46, G + "|10%"],
+    ["Thu (day 4) used 54: 12 of today's 14 used", "2026-11-26T12:00:00Z", 54, A + "|2%"],
+    ["Sun (day 7) used 80: 20% left (more than a whole day's 16)", "2026-11-29T12:00:00Z", 80, G + "|20%"],
+    ["Sun (day 7) used 96 (12.0 of 16 used)", "2026-11-29T12:00:00Z", 96, G + "|4%"],
+    ["Sun (day 7) used 97 (13 of 16 used = 81%)", "2026-11-29T12:00:00Z", 97, A + "|3%"],
+    ["Sun (day 7) used 100 (everything used)", "2026-11-29T12:00:00Z", 100, R + "|0%"],
+  ];
+  for (const [name, iso, used, want] of cases) { const got = await lvl(iso, used); check("level: " + name + " -> " + want, got === want, got); }
 
   // 5. Display rounding never inflates what is left, never hides what is over
   v = await open("2026-11-23T10:00:00Z", { used: 12.04 });

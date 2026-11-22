@@ -1,5 +1,5 @@
 "use strict";
-importScripts("gist.js", "route.js");
+importScripts("gist.js", "route.js", "budget.js");
 
 // State lives in chrome.storage.local because the service worker is stopped and restarted at will.
 //   token, gistId        sync target
@@ -12,6 +12,15 @@ const gistState = (state, msg, detail) => set({ gist: { state, msg, detail: deta
 function badge(text, color) {
   chrome.action.setBadgeText({ text });
   chrome.action.setBadgeBackgroundColor({ color });
+}
+
+// Toolbar badge = what is left of TODAY'S budget (same number and colour as the planner), not the weekly %.
+// Reset moment: the one just read from the page; if the page text is relative ("in 3 days") use the last absolute one seen, else Monday 00:00.
+async function dailyBadge(m) {
+  let { lastResetAt } = await get("lastResetAt");
+  if (m.resetAt) { lastResetAt = m.resetAt; await set({ lastResetAt }); }
+  const b = self.CUP_budget.badge(m.used, lastResetAt, Date.now());
+  badge(b.text, b.color);
 }
 
 let queue = Promise.resolve();  // handle readings one at a time so two tabs cannot interleave writes
@@ -38,7 +47,7 @@ async function onReading(m) {
     await set({ status: { ok: true, at, msg: "已同步（数字没变）", ...info } });
     const { lastWriteAt } = await get("lastWriteAt");
     await gistState("unchanged", "Gist 已是最新（数字和重置时间没变）" + (lastWriteAt ? "，上次写入 " + new Date(lastWriteAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : ""));
-    badge(String(Math.round(m.used)), "#15803d");
+    await dailyBadge(m);
     return;
   }
   try {
@@ -46,7 +55,7 @@ async function onReading(m) {
     await set({ gistId: id, lastSent: rs || lastReset == null ? sig : m.used + "|" + lastReset, status: { ok: true, at, msg: "已写入 Gist", ...info } });
     await set({ lastWriteAt: Date.now() });
     await gistState("ok", "已写入 Gist " + String(id).slice(0, 7) + "…");
-    badge(String(Math.round(m.used)), "#15803d");
+    await dailyBadge(m);
   } catch (e) {
     const code = String(e.message);
     const msg = code === "http-401" || code === "http-403" ? "令牌无效或没有 gist 权限" : "写入失败：" + code;
