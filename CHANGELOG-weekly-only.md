@@ -50,3 +50,10 @@
 
 # extension 1.4.0 (colour rule update)
 - Badge colour by share of TODAY's budget used: <=50% green, 51-70% yellow, >=71% red (over budget = red). Badge only; planner page colours unchanged.
+
+# extension 1.5.0: popup = the planner's small window
+- extension/popup.html / popup.css / popup.js  Default view is now the planner's small dark window: gauge (今天还能用 x% / 今天已超), 本周已用, status pill, bonus line (day 7), one-line message, 转移建议 (inline panel with the 3 routes). Under it one status line (synced / not ready / failed ...). 本周详情 (collapsed): week bar + 7 day columns. 设置与同步 (collapsed): Weekly / Reset Time / Gist Sync cards, token, auto-refresh interval, save, Advanced Diagnostics (unchanged content).
+- Removed: the 手动刷新 button (and the content.js "refresh" message it used). The timer-based refresh in content.js and the alarm are unchanged. There never were manual +/- inputs in the extension; none were added.
+- extension/budget.js  New plan(used, resetAt, now) (same maths as app.js calc(), plus runOut projection); badge() now built on it, so popup gauge == toolbar badge. Colour rule for badge and popup: <=50% of today's budget used green, 51-70% yellow, >=71% red; pill texts follow it ("已超计划" only when really over). Reset moment: from the page, else the last absolute one seen (storage lastResetAt), else Monday 00:00.
+- Planner web app (index.html / app.js / style.css / sw.js): unchanged (phone keeps using it).
+- tools/test-extension: popup/diag/route tests updated for the new layout (Weekly/Gist cards live in the collapsed 设置与同步); popup.test.js P11-P13 now cover gauge == badge, colour, no manual controls, week details, advice panel, no-reading state.

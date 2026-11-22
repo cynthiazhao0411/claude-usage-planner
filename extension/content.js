@@ -54,7 +54,6 @@
   // The popup asks for a fresh snapshot (also tells it the script really is running in this tab).
   chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (m && m.type === "ping" && alive()) { const d = scan(); reply({ diag: d || lastDiag }); }
-    if (m && m.type === "refresh" && alive()) { const mode = refresh(true); if (mode === "button") setTimeout(scan, 2500); reply({ mode }); }   // manual refresh (popup button): same action as the timer
   });
 
   new MutationObserver(() => { if (onUsage()) later(); }).observe(document.documentElement, { subtree: true, childList: true, characterData: true });

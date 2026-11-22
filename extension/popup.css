@@ -1,0 +1,53 @@
+/* Popup = the planner's small dark window. Tokens are the planner's mini-mode tokens (style.css). */
+:root{--bg:#0d181d;--card:#15252c;--ink:#e8f1ee;--mute:#93a8a1;--line:#27404a;--ok:#35c9a2;--warn:#f0b43a;--bad:#ff6b85;--track:#22373f;color-scheme:dark}
+*{box-sizing:border-box}
+body{width:330px;margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"PingFang SC","Noto Sans SC","Segoe UI",sans-serif}
+main{padding:10px 10px 14px}
+h1{font-size:15px;margin:2px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px;margin:8px 0}
+.center{text-align:center;margin:6px 0 0}
+.legend,.note{color:var(--mute);font-size:12px}
+.bonus{color:var(--ok);font-weight:700;font-size:12px}
+#msg{font-size:12px}
+.status{font-size:12px;color:var(--mute);margin:10px 0 0}
+.status i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--mute)}
+.status.ok i{background:var(--ok)}.status.warn i{background:var(--warn)}.status.bad i{background:var(--bad)}
+button{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:12px;padding:5px 10px;font-size:13px;background:var(--ink);color:var(--bg)}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 9px;width:100%}
+label{display:block;margin-top:8px;font-size:13px;color:var(--mute)}
+:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.gauge{position:relative;text-align:center}
+.gauge svg{width:100%;max-width:190px}
+.gc{position:absolute;left:0;right:0;bottom:4px}
+.gc .n{font-size:30px;font-weight:800;line-height:1}
+.gc .t{font-size:12px;color:var(--mute)}
+.gc .w{font-size:11px;color:var(--mute);margin-top:3px}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;color:#fff;font-weight:700;font-size:12px}
+.advbox{border:1px solid var(--line);border-radius:14px;padding:8px 10px;margin-top:8px;text-align:left}
+.advbox p{margin:4px 0;font-size:12px;color:var(--mute)}
+.route{border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin:6px 0}
+.route b{font-size:13px}.route p{margin:2px 0 6px}
+.route a{display:inline-block;padding:4px 10px;border-radius:10px;font-weight:700;font-size:12px;text-decoration:none;background:var(--ink);color:var(--bg)}
+summary{cursor:pointer;font-weight:700;font-size:13px}
+.bar{position:relative;height:20px;background:var(--track);border-radius:10px;overflow:hidden;margin-top:8px}
+.bar .u{position:absolute;inset:0 auto 0 0}
+.bar .tick{position:absolute;top:0;bottom:0;width:2px;background:var(--card);opacity:.7}
+.bar .now{position:absolute;top:0;bottom:0;width:3px;background:var(--ink)}
+.cols{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;align-items:end;height:140px;margin-top:10px}
+.col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px;color:var(--mute)}
+.col .b{width:100%;border:2px solid var(--line);border-radius:8px 8px 4px 4px;position:relative;overflow:hidden}
+.col .b i{position:absolute;left:0;right:0;bottom:0}
+.col.past .b{background:var(--track);border-color:var(--track)}
+.col.today{color:var(--ink);font-weight:700}
+.col.today .b{border-color:var(--ink)}
+.box{padding:8px;border-radius:8px;background:#8881;margin:8px 0;word-break:break-all;border-left:4px solid #8886}
+.box.ok{border-left-color:var(--ok)}.box.bad{border-left-color:var(--bad)}.box.warn{border-left-color:var(--warn)}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.k{font-weight:600;white-space:nowrap}#rst{white-space:nowrap}.big{font-size:18px;font-weight:700}
+.sec{margin:6px 0;padding:6px 8px;border-radius:6px;background:#8881;font-size:12px}.sec b{display:block;margin-bottom:2px}
+.y{color:var(--ok)}.n{color:var(--bad)}.w{color:var(--warn)}
+details details{margin-top:10px}pre{white-space:pre-wrap;font-size:11px;max-height:140px;overflow:auto}
+small{color:var(--mute)}
+[hidden]{display:none !important}
+@media (prefers-reduced-motion:no-preference){#arc{transition:stroke-dasharray .5s}}

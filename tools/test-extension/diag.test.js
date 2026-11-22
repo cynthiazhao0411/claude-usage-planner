@@ -28,8 +28,8 @@ async function launch(extDir) {
   const popup = async () => { const p = await ctx.newPage(); await p.goto(`chrome-extension://${id}/popup.html`); await sleep(3500); return p; };
   return { ctx, sw, id, popup, setKey: k => { key = k; } };
 }
-const headline = async p => (await p.locator("#wk").innerText()) + " | " + (await p.locator("#sy").innerText());   // default (collapsed) view only
-const txt = async p => { await p.evaluate(() => { document.getElementById("adv").open = true; }); return await p.locator("body").innerText(); };   // default view + Advanced Diagnostics
+const headline = async p => { await p.evaluate(() => { document.getElementById("set").open = true; }); return (await p.locator("#wk").innerText()) + " | " + (await p.locator("#sy").innerText()); };   // Weekly + Gist cards (inside 设置与同步); Advanced Diagnostics stays closed
+const txt = async p => { await p.evaluate(() => { document.getElementById("set").open = true; document.getElementById("adv").open = true; }); return await p.locator("body").innerText(); };   // default view + Advanced Diagnostics
 
 (async () => {
   // ---------- A. current extension: SPA navigation, popup shows all three layers

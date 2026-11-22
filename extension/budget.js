@@ -1,13 +1,13 @@
 "use strict";
-// Pure daily-budget maths for the toolbar badge (no DOM, no chrome.*). It mirrors calc() / dayLevel() in ../app.js, so the badge shows
-// exactly the number the planner shows as "今天还能用 x%" and the same traffic-light colour. If you change WEIGHTS in app.js, change it here too.
-//   badge(used, resetAt, now) -> { text, color, left, level }
-//     text   whole % left today (rounded DOWN); when over budget "-N" (rounded UP), same rule as the planner
-//     level  by how much of TODAY'S budget is used (whole %): 0 green <= 50%, 1 yellow 51-70%, 2 red >= 71% (also when over budget)
-//            i.e. by what is left of today's budget: >= 50% left green, 30-49% yellow, < 30% red.  (Badge only; the planner page keeps its own 80% rule.)
+// Pure daily-budget maths (no DOM, no chrome.*), shared by the toolbar badge and the popup. It mirrors calc() in ../app.js, so the numbers are
+// exactly what the planner shows as "今天还能用 x%". If you change WEIGHTS in app.js, change it here too.
+//   plan(used, resetAt, now)  -> everything the popup draws (budgets B, cum, left, dayUsed, pace, level, text, runOut ...)
+//   badge(used, resetAt, now) -> { text, color, left, level } for the toolbar badge
+// Colour level, by how much of TODAY'S budget is used (whole %): 0 green <= 50%, 1 yellow 51-70%, 2 red >= 71% (also when over budget);
+// i.e. by what is left of today's budget: >= 50% left green, 30-49% yellow, < 30% red. (The planner page itself keeps its own 80% rule.)
 (function (root) {
   const DAY = 864e5, WEIGHTS = [1, 1, 1, 1, 1, 1, 1];
-  const COLORS = ["#0f8a6d", "#d98a00", "#c42746"];   // = --ok / --warn / --bad in style.css
+  const COLORS = ["#0f8a6d", "#d98a00", "#c42746"];   // badge colours = --ok / --warn / --bad of the planner (light theme)
   const r6 = x => Math.round(x * 1e6) / 1e6;
 
   function weekStart(now, rs) {   // most recent weekly reset moment that is not in the future (local time)
@@ -18,21 +18,32 @@
     return d.getTime();
   }
 
-  function badge(used, resetAt, now) {
+  function plan(used, resetAt, now) {
     const rs = { dow: 1, hh: 0, mm: 0, ...(resetAt || {}) };   // planner default: Monday 00:00
     now = now == null ? Date.now() : now;
     const W = WEIGHTS, tot = W.reduce((x, y) => x + y, 0);
     const B = W.map(w => Math.floor(100 * w / tot));
-    B[6] += 100 - B.reduce((x, y) => x + y, 0);   // rounded-off remainder = day-7 bonus
-    const idx = Math.min(6, Math.max(0, Math.floor((now - weekStart(now, rs)) / DAY)));
+    const bonus = 100 - B.reduce((x, y) => x + y, 0);
+    B[6] += bonus;                                  // rounded-off remainder = day-7 bonus
+    const ws = weekStart(now, rs);
+    const idx = Math.min(6, Math.max(0, Math.floor((now - ws) / DAY)));
+    const frac = Math.min(1, Math.max(0, ((now - ws) - idx * DAY) / DAY));
     const before = B.slice(0, idx).reduce((x, y) => x + y, 0);
-    const left = before + B[idx] - used;
+    const cum = before + B[idx], left = cum - used;
     const dayUsed = Math.max(0, used - before), b = B[idx];
-    const pct = b > 0 ? Math.round(r6(dayUsed / b) * 100) : 100, level = pct <= 50 ? 0 : pct <= 70 ? 1 : 2;
+    const pct = b > 0 ? Math.round(r6(dayUsed / b) * 100) : 100;
+    const level = left < 0 || pct > 70 ? 2 : pct > 50 ? 1 : 0;
+    const elapsed = now - ws;
+    const runOut = used > 0 && elapsed > 0.02 * 7 * DAY && elapsed * 100 / used < 7 * DAY ? ws + elapsed * 100 / used : null;   // when the quota would run out at the average rate so far
     const text = left >= 0 ? String(Math.floor(r6(left))) : "-" + Math.ceil(r6(-left));
-    return { text, color: COLORS[level], left, level };
+    return { ws, idx, B, bonus, before, cum, daily: b, left, dayUsed, pace: before + b * frac, level, over: left < 0, text, runOut, used, now };
   }
 
-  root.CUP_budget = { badge };
+  function badge(used, resetAt, now) {
+    const p = plan(used, resetAt, now);
+    return { text: p.text, color: COLORS[p.level], left: p.left, level: p.level };
+  }
+
+  root.CUP_budget = { plan, badge, COLORS };
   if (typeof module !== "undefined") module.exports = root.CUP_budget;
 })(typeof self !== "undefined" ? self : globalThis);

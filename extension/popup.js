@@ -27,6 +27,74 @@ const EN_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday
 const resetText = w => w.resetAt ? `${EN_DAYS[w.resetAt.dow]}, ${w.resetAt.hh % 12 || 12}:${String(w.resetAt.mm).padStart(2, "0")} ${w.resetAt.hh < 12 ? "AM" : "PM"}`
   : w.reset ? esc(String(w.reset).replace(/^\s*resets?\s*(?:at|on)?\s*/i, "").replace(/^重置时间[:：]?\s*/, "")) : "—";
 
+// ---- The planner's small window, drawn from the extension's own reading (no manual input: the number always comes from claude.ai).
+const fmt = x => { x = Math.round(x * 10) / 10; return Number.isInteger(x) ? String(x) : x.toFixed(1); };
+const r6 = x => Math.round(x * 1e6) / 1e6, wholeDown = x => Math.floor(r6(x)), wholeUp = x => Math.ceil(r6(x));
+const COLORS = ["var(--ok)", "var(--warn)", "var(--bad)"];
+// Level texts follow the badge colour rule (green <= 50% of today's budget used, yellow 51-70%, red >= 71%); "已超" is only for really being over.
+const PILLS = ["宽松，放心用", "用了一半多", "快到今日线了"], PILL_OVER = "已超计划";
+const ADV_TITLES = ["很宽松", "用得不少", "快用完了"], ADV_OVER = "已达上限";
+const ROUTES = [["策划 / 头脑风暴", "ChatGPT", "适合开放式讨论。", "https://chatgpt.com"], ["文档整理 / 长文总结", "Gemini", "处理大段资料很合适。", "https://gemini.google.com"], ["其他轻量问题", "备用 Claude 账号", "免费号，轻量问题够用。", "https://claude.ai"]];
+let lastPlan = null;
+
+function drawPlan(w, v) {
+  const hasNum = typeof w.used === "number";
+  const wkd = $("wkd");
+  if (!hasNum) {
+    lastPlan = null;
+    $("gt").textContent = "今天还能用"; $("left").textContent = "—"; $("left").style.color = ""; $("wkused").textContent = "";
+    $("arc").setAttribute("stroke-dasharray", "0 100"); $("pill").hidden = true; $("bonus").hidden = true;
+    $("msg").textContent = "还没有读数。请在 claude.ai 打开 设置 → 用量。";
+    $("advice").hidden = true; $("advbox").hidden = true; $("wkbar").innerHTML = ""; $("wkl").textContent = ""; $("cols").innerHTML = "";
+    return;
+  }
+  const p = lastPlan = self.CUP_budget.plan(w.used, w.resetAt || v.lastResetAt, Date.now()), lv = p.level;
+  $("advice").hidden = false;
+  $("gt").textContent = p.left >= 0 ? "今天还能用" : "今天已超";
+  $("left").textContent = `${p.left >= 0 ? wholeDown(p.left) : wholeUp(-p.left)}%`; $("left").style.color = COLORS[lv];
+  $("wkused").textContent = `本周已用 ${fmt(p.used)}%`;
+  const arc = $("arc"); arc.setAttribute("stroke-dasharray", `${(p.cum > 0 ? Math.min(1, p.used / p.cum) : 1) * 100} 100`); arc.setAttribute("stroke", COLORS[lv]);
+  const pill = $("pill"); pill.hidden = false; pill.textContent = p.over ? PILL_OVER : PILLS[lv]; pill.style.background = COLORS[lv];
+  pill.title = `每天计划 ${p.daily}%，到今天累计 ${p.cum}%`;
+  const bn = $("bonus"); bn.hidden = !(p.idx === 6 && p.bonus > 0); bn.textContent = bn.hidden ? "" : `恭喜你坚持到最后一天！奖励 ${p.bonus}% 额度。`;
+  const runOut = p.runOut ? new Date(p.runOut).toLocaleString("zh-CN", { weekday: "short", hour: "numeric", minute: "2-digit" }) : "";
+  $("msg").textContent = `到今天累计额度 ${p.cum}%，已用 ${fmt(p.used)}%，` + (p.over ? `已超出 ${wholeUp(-p.left)}%，超出的部分会占用之后几天的额度。` : `还剩 ${wholeDown(p.left)}%。`) +
+    (runOut ? ` 按现在的速度，大约 ${runOut} 用完。` : " 按现在的速度，可以撑到重置。");
+
+  // advice panel (opened by the button)
+  $("mt").textContent = p.over ? ADV_OVER : ADV_TITLES[lv];
+  $("mb").textContent = (p.left >= 0 ? `到今天累计额度还剩 ${wholeDown(p.left)}%。` : `已经超出计划 ${wholeUp(-p.left)}%，超出的部分会占用之后几天的额度。`) + " 主号留给需要长期记忆的任务，其余这样分流：";
+  $("routes").innerHTML = ROUTES.map(x => `<div class="route"><b>${x[0]} → ${x[1]}</b><p>${x[2]}</p><a href="${x[3]}" target="_blank" rel="noopener">打开网页</a></div>`).join("");
+
+  // week card: progress bar with day dividers, then one column per day
+  const wk = $("wkbar"); wk.innerHTML = "";
+  const ahead = p.used - p.pace, mk = (cls, pct) => { const m = document.createElement("div"); m.className = cls; m.style.left = pct + "%"; return m; };
+  const u = document.createElement("div"); u.className = "u"; u.style.cssText = `width:${Math.min(100, p.used)}%;background:${COLORS[ahead > 5 ? 2 : ahead > 0 ? 1 : 0]}`; wk.append(u);
+  let cum = 0; for (let i = 0; i < 6; i++) { cum += p.B[i]; wk.append(mk("tick", cum)); }
+  wk.append(mk("now", Math.min(100, p.pace)));
+  $("wkl").textContent = `${fmt(p.used)}% / ${wholeDown(p.pace)}%`;
+  let acc = 0;
+  $("cols").innerHTML = p.B.map((b, i) => {
+    const start = acc; acc += b;
+    const day = new Date(p.ws + i * 864e5).toLocaleDateString("zh-CN", { weekday: "short" });
+    const f = b > 0 ? Math.min(1, Math.max(0, (p.used - start) / b)) : 0;
+    const fill = f > 0 ? `<i style="height:${100 * f}%;background:${i > p.idx ? COLORS[2] : COLORS[lv]}"></i>` : "";
+    return `<div class="col ${i < p.idx ? "past" : i === p.idx ? "today" : ""}"><span>${b}</span><div class="b" style="height:100px">${fill}</div><span>${day}</span></div>`;
+  }).join("");
+}
+// One short line under the gauge: Weekly reading state + Gist sync state in a few words (details are in 设置与同步).
+function statusLine(w, sy) {
+  const hm = t => t ? new Date(t).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : "";
+  const hasNum = typeof w.used === "number";
+  if (w.state === "failed") return ["bad", "读取失败，" + (hasNum ? "显示上次读数 " + hm(w.at) : "请看设置与同步")];
+  if (w.state === "not-ready") return ["warn", "页面未就绪" + (hasNum ? "，显示上次读数 " + hm(w.at) : "，请打开 设置 → 用量")];
+  if (w.state === "reading" && !hasNum) return ["warn", "正在读取…"];
+  if (sy.state === "ok") return ["ok", "已同步 " + hm(sy.at || w.at)];
+  if (sy.state === "error") return ["bad", "读取正常，同步失败"];
+  if (sy.state === "no-token") return ["warn", "读取正常，未填令牌，没有同步"];
+  return ["ok", "读取正常 " + hm(w.at)];
+}
+
 function show(v) {
   const V = window.CUP_view;
   const L = V.live(tabInfo);
@@ -40,12 +108,14 @@ function show(v) {
   $("wkv").textContent = hasNum ? w.used + "%" : "—";
   $("rst").innerHTML = hasNum ? resetText(w) : "—";
   const wcls = w.state === "ok" ? "ok" : w.state === "failed" ? "bad" : "warn";
-  $("wk").className = "card " + wcls;
+  $("wk").className = "box " + wcls;
   $("wknote").textContent = w.state === "ok" ? `读取成功 · ${tm(w.at)}`
     : hasNum ? `${w.msg}（显示上次读数 ${tm(w.at)}）` : w.msg;
-  $("sy").className = "card " + sy.cls;
+  $("sy").className = "box " + sy.cls;
   $("syv").textContent = sy.text;
   $("synote").textContent = [sy.detail, sy.at ? tm(sy.at) : "", v.token ? "Token 已保存" : ""].filter(Boolean).join(" · ");
+  drawPlan(w, v);
+  const [sc, st] = statusLine(w, sy); $("status").className = "status center " + sc; $("status").innerHTML = "<i></i>" + esc(st);
   $("reinj").hidden = !(tabInfo && tabInfo.tabs.length && !tabInfo.tabs.every(t => t.injected));
 
   // --- Advanced Diagnostics (collapsed by default): the former sections 1-3 + safe JSON
@@ -79,24 +149,18 @@ function show(v) {
     status: v.status && { ok: v.status.ok, msg: v.status.msg, used: v.status.used, reset: v.status.reset, resetAt: v.status.resetAt, at: v.status.at }, gist: gs || null, tokenSaved: !!v.token, refreshMin: v.refreshMin };
   $("diag").textContent = JSON.stringify(safe, null, 1);
 }
-const load = cb => chrome.storage.local.get({ status: null, diag: null, gist: null, token: "", refreshMin: 3, weekly: null, readFail: null, tabScans: null, auto: null }, cb);
+const load = cb => chrome.storage.local.get({ status: null, diag: null, gist: null, token: "", refreshMin: 3, weekly: null, readFail: null, tabScans: null, auto: null, lastResetAt: null }, cb);
 load(v => { $("rm").value = v.refreshMin; show(v); });
 probeTabs().then(r => { tabInfo = r; load(show); });
 chrome.storage.onChanged.addListener(() => load(show));
 $("reinj").onclick = () => { $("reinj").textContent = "注入中…"; chrome.runtime.sendMessage({ type: "reinject" }, async res => {
   $("reinj").textContent = "在已打开的 claude.ai 标签页重新注入"; await new Promise(r => setTimeout(r, 2500)); tabInfo = await probeTabs(); load(show);
   if (res && res.errors && res.errors.length) $("saved").textContent = "注入失败：" + res.errors[0]; }); };
-$("refresh").onclick = async () => {   // manual refresh = the same action the timer performs, on every injected usage tab
-  const btn = $("refresh"), usage = ((tabInfo && tabInfo.tabs) || []).filter(t => t.route.usage && t.injected);
-  if (!usage.length) { $("saved").textContent = "没有可刷新的用量页（请先打开 设置 → 用量）"; return; }
-  btn.disabled = true; btn.textContent = "刷新中…"; $("saved").textContent = "";
-  for (const t of usage) { try { await chrome.tabs.sendMessage(t.id, { type: "refresh" }); } catch (e) { /* tab gone */ } }
-  await new Promise(r => setTimeout(r, 3500)); tabInfo = await probeTabs(); load(show);
-  btn.disabled = false; btn.textContent = "手动刷新";
-};
 $("copy").onclick = () => { navigator.clipboard.writeText($("diag").textContent).then(() => { $("saved").textContent = "已复制"; }, () => { $("saved").textContent = "复制失败，请手动选择文字"; }); };
 $("save").onclick = () => {
   const o = { refreshMin: Math.max(0, Math.min(60, parseInt($("rm").value, 10) || 0)) };
   const tk = $("tok").value.trim(); if (tk) o.token = tk;
   chrome.storage.local.set(o, () => { $("tok").value = ""; $("saved").textContent = "已保存"; });
 };
+
+$("advice").onclick = () => { $("advbox").hidden = !$("advbox").hidden; };

@@ -96,7 +96,7 @@ async function launch() {
   // ---- R5: popup route display
   await page.evaluate(() => { location.hash = "#settings/usage"; }); await E.until(x => x.scanned === true, 6000);
   let pp = await E.ctx.newPage(); await pp.goto(`chrome-extension://${E.id}/popup.html`); await sleep(3500);
-  await pp.evaluate(() => { document.getElementById("adv").open = true; });
+  await pp.evaluate(() => { document.getElementById("set").open = true; document.getElementById("adv").open = true; });
   let t = await pp.locator("body").innerText();
   check("R5 popup (tab at /new#settings/usage): shows pathname=/new + hash=#settings/usage, usage page = yes (via hash), 【用量页】", /pathname=\/new/.test(t) && /hash=#settings\/usage/.test(t) && /是用量页：✔|是否用量页：✔ 是（经 hash）/.test(t) && /\/new#settings\/usage 【用量页】/.test(t), t.split("\n").filter(l => /路由|用量页/.test(l)).join(" | "));
   check("R5 popup default view: Weekly 65% + 读取成功", /Weekly Usage\s*65%/.test(t) && /读取成功/.test(t), (await pp.locator("#wk").innerText()).replace(/\n/g, " "));
@@ -104,7 +104,7 @@ async function launch() {
   await page.evaluate(() => { history.pushState({}, "", "/new"); window.dispatchEvent(new PopStateEvent("popstate")); }); await E.until(x => x.scanned === false, 4000);
   await E.sw.evaluate(() => chrome.storage.local.remove(["status", "gist"]));
   pp = await E.ctx.newPage(); await pp.goto(`chrome-extension://${E.id}/popup.html`); await sleep(3500);
-  await pp.evaluate(() => { document.getElementById("adv").open = true; });
+  await pp.evaluate(() => { document.getElementById("set").open = true; document.getElementById("adv").open = true; });
   t = await pp.locator("body").innerText();
   check("R5 popup (tab at plain /new): 页面未就绪, lists '/new', not a live read (shows the earlier reading as 上次读数)", /页面未就绪：请在 claude.ai 打开 设置 → 用量/.test(t) && /\/new — ✔ 已注入/.test(t) && /否 — 不会扫描/.test(t) && !/读取成功 ·/.test(t) && /显示上次读数/.test(t), (await pp.locator("#wk").innerText()).replace(/\n/g, " "));
   await E.ctx.close();
