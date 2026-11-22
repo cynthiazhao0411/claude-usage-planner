@@ -4,7 +4,7 @@
 // Data stays in this browser's localStorage. The only network use is the optional sync through your own GitHub Gist.
 
 const DAY = 864e5;
-const WEIGHTS = [1, 1, 1, 1, 1, 1, 1]; // relative weight per day since reset; raise a day to budget more for it
+const WEIGHTS = [1, 1, 1, 1, 1, 1, 1]; // relative weight per day since reset; raise a day to budget more for it (each day's budget is then rounded DOWN to a whole %)
 const KEY = "cup.v2";
 const S = {
   used: 33,                                 // weekly % used
@@ -21,6 +21,9 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 const app = document.getElementById("app");
 const $ = id => app.querySelector("#" + id);  // scoped to #app so it still works inside a pop-out window
 const fmt = x => { x = Math.round(x * 10) / 10; return Number.isInteger(x) ? String(x) : x.toFixed(1); };
+// Whole-% display that never flatters the budget: what is LEFT rounds down, what is OVER rounds up.
+const r6 = x => Math.round(x * 1e6) / 1e6;
+const wholeDown = x => Math.floor(r6(x)), wholeUp = x => Math.ceil(r6(x));
 const COLORS = ["var(--ok)", "var(--warn)", "var(--bad)"];
 
 const I18N = {
@@ -32,12 +35,13 @@ const I18N = {
     dayStartNote: "每天自动记录。第一次是估算值，不准可以改。",
     apply: "应用", close: "知道了",
     note: "额度每周重置，用不完不会累积，所以留一点余量就好，不必过度省。",
-    head: (d, b) => `本周第 ${d} 天，每天固定 ${fmt(b)}%。`,
-    msg: (cum, u, over) => `到今天累计额度 ${fmt(cum)}%，已用 ${fmt(u)}%，` +
-      (over > 0 ? `已超出 ${fmt(over)}%，超出的部分会占用之后几天的额度。` : `还剩 ${fmt(-over)}%。`),
+    head: (d, b, bonus) => d === 7 && bonus > 0 ? `本周第 7 天，今天 ${b}%（基础 ${b - bonus}% + 奖励 ${bonus}%）。` : `本周第 ${d} 天，每天固定 ${b}%。`,
+    bonusMsg: n => `恭喜你坚持到最后一天！奖励 ${n}% 额度。`,
+    msg: (cum, u, over) => `到今天累计额度 ${cum}%，已用 ${fmt(u)}%，` +
+      (over > 0 ? `已超出 ${wholeUp(over)}%，超出的部分会占用之后几天的额度。` : `还剩 ${wholeDown(-over)}%。`),
     proj: d => d ? ` 按现在的速度，大约 ${d} 用完。` : " 按现在的速度，可以撑到重置。",
     advTitle: ["很宽松", "快用完了", "已达上限"],
-    advDay: l => l >= 0 ? `到今天累计额度还剩 ${fmt(l)}%。` : `已经超出计划 ${fmt(-l)}%，超出的部分会占用之后几天的额度。`,
+    advDay: l => l >= 0 ? `到今天累计额度还剩 ${wholeDown(l)}%。` : `已经超出计划 ${wholeUp(-l)}%，超出的部分会占用之后几天的额度。`,
     advTail: "主号留给需要长期记忆的任务，其余这样分流：",
     routes: [["策划 / 头脑风暴", "ChatGPT", "适合开放式讨论。"],
              ["文档整理 / 长文总结", "Gemini", "处理大段资料很合适。"],
@@ -58,36 +62,44 @@ function weekStart(now) {
   return d.getTime();
 }
 
-// Budget maths: every day gets a fixed share (100 / 7 % with equal weights).
+// Budget maths: days 1-6 get a whole-% budget rounded DOWN (100 / 7 = 14.28... -> 14% with equal weights, no decimals).
+// What the rounding drops (2% with equal weights) is a fixed bonus that belongs to day 7 ONLY -> 14/14/14/14/14/14/16 = 100.
+// The bonus is never part of the cumulative budget of days 1-6 (that tops out at 84%), so it cannot be spent early.
 // Allowance up to the end of today is cumulative: unspent budget carries forward, overspending eats into later days.
+//   dayUsed = part of today's slice already used (used - budget of the days before today, never below 0)
+//   left    = cum - used = what is left of today's budget (negative = over)
 function calc() {
   const now = Date.now(), ws = weekStart(now), W = WEIGHTS, tot = W.reduce((x, y) => x + y, 0);
+  const B = W.map(w => Math.floor(100 * w / tot));   // base budget per day, whole % only
+  const bonus = 100 - B.reduce((x, y) => x + y, 0);  // the rounded-off remainder
+  B[6] += bonus;                                     // ...goes to day 7 and nowhere else
   const idx = Math.min(6, Math.max(0, Math.floor((now - ws) / DAY)));
   const frac = Math.min(1, Math.max(0, ((now - ws) - idx * DAY) / DAY));
-  const before = W.slice(0, idx).reduce((x, y) => x + y, 0);
-  const cum = 100 * (before + W[idx]) / tot;
-  return { ws, idx, W, tot, daily: 100 * W[idx] / tot, cum, left: cum - S.used,
-           pace: 100 * (before + W[idx] * frac) / tot, now };
+  const before = B.slice(0, idx).reduce((x, y) => x + y, 0);
+  const cum = before + B[idx];
+  return { ws, idx, W, B, bonus, tot, daily: B[idx], before, cum, left: cum - S.used, dayUsed: Math.max(0, S.used - before),
+           pace: before + B[idx] * frac, now };
 }
-const dayLevel = c => { const r = S.used / c.cum; return r >= 1 ? 2 : r >= 0.8 ? 1 : 0; };
+const dayLevel = c => { const r = c.cum > 0 ? S.used / c.cum : 2; return r >= 1 ? 2 : r >= 0.8 ? 1 : 0; };
 
 function render() {
   const T = t(), c = calc(), lv = dayLevel(c), left = c.left;
   document.documentElement.lang = S.lang;
   app.querySelectorAll("[data-i]").forEach(el => { el.textContent = T[el.dataset.i]; });
 
-  $("head").textContent = T.head(c.idx + 1, c.daily);
+  $("head").textContent = T.head(c.idx + 1, c.daily, c.bonus);
+  const bn = $("bonus"); bn.hidden = !(c.idx === 6 && c.bonus > 0); bn.textContent = bn.hidden ? "" : T.bonusMsg(c.bonus);  // day 7 only
   $("used").value = S.used;
   const arc = $("arc");
-  arc.setAttribute("stroke-dasharray", `${Math.min(1, S.used / c.cum) * 100} 100`);
+  arc.setAttribute("stroke-dasharray", `${(c.cum > 0 ? Math.min(1, S.used / c.cum) : 1) * 100} 100`);
   arc.setAttribute("stroke", COLORS[lv]);
   app.querySelector(".gc .t").textContent = left >= 0 ? T.leftToday : T.overToday;  // "今天还能用 x%" or "今天已超 x%"
-  $("left").textContent = `${fmt(Math.abs(left))}%`;
+  $("left").textContent = `${left >= 0 ? wholeDown(left) : wholeUp(-left)}%`;
   $("left").style.color = COLORS[lv];
   $("wkused").textContent = `本周已用 ${fmt(S.used)}%`;
   $("pill").textContent = T.pills[lv];
   $("pill").style.background = COLORS[lv];
-  $("pill").title = `每天计划 ${fmt(c.daily)}%，到今天累计 ${fmt(c.cum)}%`;  // hover tooltip
+  $("pill").title = `每天计划 ${c.daily}%，到今天累计 ${c.cum}%`;  // hover tooltip
 
   // Projection: when would the quota run out if the average rate so far continued?
   const elapsed = c.now - c.ws;
@@ -101,16 +113,16 @@ function render() {
   // Week card: progress bar with day dividers, then one column per day (the bar height is that day's budget).
   const ahead = S.used - c.pace, wk = $("wk"); wk.innerHTML = "";
   wk.append(bar(S.used, COLORS[ahead > 5 ? 2 : ahead > 0 ? 1 : 0]));
-  let cum = 0; for (let i = 0; i < 6; i++) { cum += c.W[i]; wk.append(mark("tick", 100 * cum / c.tot)); }
+  let cum = 0; for (let i = 0; i < 6; i++) { cum += c.B[i]; wk.append(mark("tick", cum)); }
   wk.append(mark("now", Math.min(100, c.pace)));
-  $("wkl").textContent = `${fmt(S.used)}% / ${fmt(c.pace)}%`;
+  $("wkl").textContent = `${fmt(S.used)}% / ${wholeDown(c.pace)}%`;
   let acc = 0;  // every column is that day's fixed share; it fills as usage runs through the week, red where it runs past today
-  $("cols").innerHTML = c.W.map((w, i) => {
-    const b = 100 * w / c.tot, start = acc; acc += b;
+  $("cols").innerHTML = c.B.map((b, i) => {
+    const start = acc; acc += b;
     const day = new Date(c.ws + i * DAY).toLocaleDateString(S.lang === "zh" ? "zh-CN" : "en-US", { weekday: "short" });
-    const f = Math.min(1, Math.max(0, (S.used - start) / b));
+    const f = b > 0 ? Math.min(1, Math.max(0, (S.used - start) / b)) : 0;
     const fill = f > 0 ? `<i style="height:${100 * f}%;background:${i > c.idx ? COLORS[2] : COLORS[lv]}"></i>` : "";
-    return `<div class="col ${i < c.idx ? "past" : i === c.idx ? "today" : ""}"><span>${fmt(b)}</span>` +
+    return `<div class="col ${i < c.idx ? "past" : i === c.idx ? "today" : ""}"><span>${b}</span>` +
            `<div class="b" style="height:100px">${fill}</div><span>${day}</span></div>`;
   }).join("");
 
@@ -177,7 +189,7 @@ function fillDays() {
 }
 $("apply").onclick = () => {
   S.dow = +$("dow").value; S.hh = Math.min(23, +$("hh").value || 0); S.mm = Math.min(59, +$("mm").value || 0);
-  S.ts = Date.now(); render(); push();
+  S.wreset = ""; S.ts = Date.now(); render(); push();   // reset changed by hand: the extension's reset text is stale
 };
 
 // Mini window: opens a small independent popup that (input + gauge, dark).
@@ -227,7 +239,10 @@ const gh = (path, opt = {}) => fetch("https://api.github.com" + path, { ...opt, 
 const setSt = m => { const el = $("syncst"); if (el) el.textContent = m; };
 const hhmm = () => new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
 const syncErr = e => "同步失败：" + (/^40[13]$/.test(e.message) ? "令牌无效或没有 gist 权限" : "网络或令牌有问题");
-const payload = () => JSON.stringify({ used: S.used, dow: S.dow, hh: S.hh, mm: S.mm, ts: S.ts });
+// Gist format: weekly_usage is the explicit weekly field; `used` is a legacy mirror (older planner copies / older extension versions read it).
+// weekly_reset is the reset text the extension saw on the usage page (informational; dow/hh/mm are what the planner uses).
+const payload = () => JSON.stringify({ weekly_usage: S.used, used: S.used, dow: S.dow, hh: S.hh, mm: S.mm, ts: S.ts, ...(S.wreset ? { weekly_reset: S.wreset } : {}) });
+const readWeekly = d => { const v = [d && d.weekly_usage, d && d.used].find(x => x !== null && x !== "" && isFinite(parseFloat(x))); return v === undefined ? NaN : parseFloat(v); };  // new field first, old `used` as fallback
 async function ensureGist() {  // find the sync Gist (so a second device reuses it) or create it
   let id = lsGet(GID); if (id) return id;
   const r = await gh("/gists?per_page=100"); if (!r.ok) throw new Error(r.status);
@@ -254,11 +269,12 @@ async function pull() {
     const r = await gh("/gists/" + id); if (!r.ok) throw new Error(r.status);
     const f = (await r.json()).files[GFILE];
     const d = f && JSON.parse(f.content);
-    if (d && d.ts > (S.ts || 0)) {
-      S.used = clamp(d.used); S.dow = +d.dow || 0; S.hh = +d.hh || 0; S.mm = +d.mm || 0; S.ts = d.ts;
-      $("hh").value = S.hh; $("mm").value = S.mm; $("dow").value = S.dow; render();
+    if (d && d.ts > (S.ts || 0) && isFinite(readWeekly(d))) {   // a Gist without any weekly number is ignored, never read as 0
+      S.used = clamp(readWeekly(d)); S.wreset = typeof d.weekly_reset === "string" ? d.weekly_reset : ""; S.dow = +d.dow || 0; S.hh = +d.hh || 0; S.mm = +d.mm || 0; S.ts = d.ts;
+      $("hh").value = S.hh; $("mm").value = S.mm; $("dow").value = S.dow;
+      const r = render(); maybeAdvise(r, r.c.ws + "-" + r.c.idx);  // an update from the browser extension also triggers the advice sheet
     } else if (!d || d.ts < (S.ts || 0)) await pushNow(id);
-    setSt("已同步 " + hhmm());
+    setSt("已同步 " + hhmm() + (S.ts ? " · 数据时间 " + new Date(S.ts).toLocaleTimeString("zh-CN", { hour12: false }) : ""));  // data time = when the number last changed (same as the Gist's ts)
   } catch (e) { setSt(syncErr(e)); } finally { syncing = false; }
 }
 function push() {  // wait a moment so quick taps on +1 become one upload
@@ -279,7 +295,8 @@ if (lsGet(TOK)) { $("tok").placeholder = "令牌已保存"; setSt("同步已开�
 
 // Layout mode follows the window size (large / medium); the CSS does the rest.
 window.addEventListener("resize", () => window.cupMode());
-setInterval(() => { render(); pull(); }, 60000);
+setInterval(render, 60000);   // keep countdowns fresh
+setInterval(pull, 20000);     // poll the Gist often enough that an extension update shows up within ~20 s (well under GitHub's rate limit)
 document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });
 window.addEventListener("focus", pull);
 pull(); // keep countdowns fresh

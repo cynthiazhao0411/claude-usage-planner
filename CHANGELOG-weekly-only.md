@@ -1,0 +1,39 @@
+# Weekly-only 改动 (extension 1.2.0 / planner cup-v26)
+
+- extension/parse.js  Weekly 标签容错（week/weeek/weak/wekly/每周/每一周/每週/周/毎週…）；解析重置时间 -> {dow,hh,mm}；诊断信息不再包含 Session 行；用量页判断不再依赖 Session。
+- extension/gist.js   写入 weekly_usage（+ 旧字段 used 镜像）、weekly_reset、dow/hh/mm；保留 Gist 里其他字段；丢弃任何含 session 的字段。沿用同一 Gist（按 description 查找）。
+- extension/background.js / content.js / popup.js / manifest.json  适配上述改动，版本 1.2.0。
+- app.js (无 UI 改动)  读取 weekly_usage（回退到旧 used）；写入同时带 weekly_usage 与 used；Gist 里没有每周数字时忽略而不是当成 0；手动改重置时间后清掉过期的 weekly_reset 文案。
+- sw.js  缓存版本 cup-v25 -> cup-v26，让已安装的 Planner 自动更新。
+- tools/test-extension  新增 planner.test.js、chain.test.js，扩充 parse/sync/e2e 测试。
+
+# extension 1.3.0 (popup tidy-up + status logic fix)
+
+- extension/view.js (new)  Pure state logic: Weekly reading state (ok / reading / not-ready / failed) and Gist sync state (已同步 / 同步失败 / 等待配置 Token / 等待读取) are decided separately. A missing or revoked token no longer turns a good Weekly reading into "还没读到数据".
+- extension/popup.html / popup.js  Default view = Weekly Usage, Reset Time, GitHub Gist Sync, Token, auto-refresh interval, save, manual refresh. Former diagnostics moved, unchanged, into a collapsed "Advanced Diagnostics" (token never included).
+- extension/background.js  Stores the last good Weekly reading (`weekly`) and last read failure (`readFail`) independently of the Gist result; keeps per-tab scan records (`tabScans`); an ordinary-page scan no longer overwrites the usage-page snapshot of another tab; Gist state gets a `detail` field. Gist write logic and data format unchanged.
+- extension/content.js  Adds a "refresh" message for the manual button; `refresh()` itself (button click, else reload) and the timer are unchanged.
+- extension/parse.js, route.js, gist.js, manifest content_scripts: unchanged. Planner (index.html/app.js/sw.js/...): unchanged.
+- tools/test-extension  New view.test.js, popup.test.js; diag.test.js / route.test.js updated to the new popup text (and R3 waits for the Gist write).
+
+# extension 1.3.1 (Reset Time format + background schedule skeleton)
+
+- popup: Reset Time shows only day + time on one line (e.g. "Monday, 12:00 AM"); Advanced Diagnostics unchanged.
+- manifest: + "alarms" permission. background.js: one alarm "cup-auto" follows the auto-refresh interval (0 = none); recreated on install / browser start / worker start / setting change; each tick only RECORDS `auto` (ticks, lastTickAt, tab counts) -- no tab is opened or refreshed yet. `auto` is shown in Advanced Diagnostics.
+- tools/test-extension/alarm.test.js (new); popup.test.js updated.
+
+# planner cup-v27 + extension popup label
+- popup: Token label shortened to "GitHub Token (gist)" (display text only; token save/read/sync/validation untouched).
+- app.js: sync status now reads "已同步 hh:mm · 数据时间 hh:mm:ss" -- the second time is the Gist's `ts` (when the weekly number last changed), for comparing with the extension. Read/merge logic unchanged. sw.js cache cup-v26 -> cup-v27.
+- tools/test-extension/planner.test.js: + check for the status text.
+
+# planner cup-v28: whole-% daily budget (rounded DOWN)
+- app.js calc(): each day's budget = floor(100 * weight / total) -> 14% with equal weights. The rounded-off 2% is not given to any day (day 7 cumulative = 98). New fields: B (per-day budgets), before, dayUsed = max(0, used - before). `left` = cum - used (unchanged meaning).
+- Display: budget numbers are integers only (head, pill tooltip, columns, ticks, pace); "left" rounds DOWN, "over" rounds UP, so rounding never inflates what is left.
+- Unchanged: Weekly Usage value/display, weekly reset logic, WEIGHTS mechanism, advice sheet, Gist sync. sw.js cache cup-v27 -> cup-v28.
+- tools/test-extension/budget.test.js (new): fixed clock/timezone cases for the above.
+
+# planner cup-v29: day-7 bonus (14/14/14/14/14/14/16)
+- app.js calc(): days 1-6 = floor(100 * weight / total) = 14% each; the rounded-off remainder (`bonus`, 2%) is added to day 7 only -> 16%, total exactly 100. Cumulative budget of days 1-6 tops out at 84%, so the bonus cannot be spent early. Carry-over, weekly reset, Weekly Usage and Gist sync unchanged.
+- Day 7: head reads "今天 16%（基础 14% + 奖励 2%）" and a new #bonus line shows "恭喜你坚持到最后一天！奖励 2% 额度。" (index.html/style.css; hidden on days 1-6). sw.js cache cup-v28 -> cup-v29.
+- budget.test.js updated for 14x6+16, sum 100, cum <= 84 on days 1-6, bonus message, bonus not spendable on day 6.

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+  body{width:320px;margin:0;padding:12px;font:13px/1.45 system-ui,sans-serif;color:#1c1c1c;background:#fff}
+  @media (prefers-color-scheme:dark){body{color:#eee;background:#1d1f21}input{background:#2a2d30;color:#eee;border-color:#555}}
+  h1{font-size:14px;margin:0 0 8px}
+  .card{padding:8px;border-radius:6px;background:#8881;margin-bottom:8px;word-break:break-all;border-left:4px solid #8886}
+  .card.ok{border-left-color:#15803d}.card.bad{border-left-color:#b91c1c}.card.warn{border-left-color:#b45309}
+  .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .k{font-weight:600;white-space:nowrap}#rst{white-space:nowrap}.big{font-size:20px;font-weight:700}
+  .note{font-size:12px;color:#888;margin-top:2px}
+  label{display:block;margin-top:8px;font-weight:600}
+  input{width:100%;box-sizing:border-box;padding:5px;border:1px solid #bbb;border-radius:4px}
+  button{margin-top:8px;padding:5px 12px}
+  small{color:#888}
+  .sec{margin:6px 0;padding:6px 8px;border-radius:6px;background:#8881;font-size:12px}.sec b{display:block;margin-bottom:2px}
+  .y{color:#15803d}.n{color:#b91c1c}.w{color:#b45309}
+  details{margin-top:10px}pre{white-space:pre-wrap;font-size:11px;max-height:140px;overflow:auto}
+</style></head><body>
+<h1>Claude 用量同步</h1>
+<div id="wk" class="card warn">
+  <div class="row"><span class="k">Weekly Usage</span><span id="wkv" class="big">—</span></div>
+  <div class="row"><span class="k">Reset Time</span><span id="rst">—</span></div>
+  <div id="wknote" class="note">读取中…</div>
+</div>
+<div id="sy" class="card warn">
+  <div class="row"><span class="k">GitHub Gist Sync</span><span id="syv">—</span></div>
+  <div id="synote" class="note"></div>
+</div>
+<button id="reinj" hidden>在已打开的 claude.ai 标签页重新注入</button>
+<label for="tok">GitHub Token (gist)</label>
+<input id="tok" type="password" autocomplete="off" placeholder="粘贴令牌">
+<label for="rm">自动刷新间隔（分钟，0 = 不自动刷新）</label>
+<input id="rm" type="number" min="0" max="60" step="1">
+<button id="save">保存</button> <button id="refresh">手动刷新</button> <small id="saved"></small>
+<details id="adv"><summary>Advanced Diagnostics</summary>
+  <div id="sec1" class="sec"></div>
+  <div id="sec2" class="sec"></div>
+  <div id="sec3" class="sec"></div>
+  <small>诊断信息（读不到数字时发给我；不含令牌）</small><pre id="diag"></pre><button id="copy">复制诊断</button>
+</details>
+<script src="route.js"></script>
+<script src="view.js"></script>
+<script src="popup.js"></script>
+</body></html>

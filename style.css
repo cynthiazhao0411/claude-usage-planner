@@ -13,6 +13,7 @@ h1{font-size:19px;margin:0}
 #cv{width:110px}
 #cm,#cp{min-width:46px}
 .sub,.legend{color:var(--mute);font-size:13px}
+.bonus{color:var(--ok);font-weight:700;font-size:14px;margin:2px 0 6px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin:12px 0}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .between{justify-content:space-between}
