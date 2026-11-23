@@ -73,26 +73,46 @@ function drawPlan(w, v) {
   let cum = 0; for (let i = 0; i < 6; i++) { cum += p.B[i]; wk.append(mk("tick", cum)); }
   wk.append(mk("now", Math.min(100, p.pace)));
   $("wkl").textContent = `${fmt(p.used)}% / ${wholeDown(p.pace)}%`;
-  let acc = 0;
-  $("cols").innerHTML = p.B.map((b, i) => {
-    const start = acc; acc += b;
-    const day = new Date(p.ws + i * 864e5).toLocaleDateString("zh-CN", { weekday: "short" });
-    const f = b > 0 ? Math.min(1, Math.max(0, (p.used - start) / b)) : 0;
-    const fill = f > 0 ? `<i style="height:${100 * f}%;background:${i > p.idx ? COLORS[2] : COLORS[lv]}"></i>` : "";
-    return `<div class="col ${i < p.idx ? "past" : i === p.idx ? "today" : ""}"><span>${b}</span><div class="b" style="height:100px">${fill}</div><span>${day}</span></div>`;
+  // One column per day = that day's budget. Fill = what was REALLY used that day (from the weekly history); the red part at the bottom is what the
+  // previous day ran over (it eats into this day). Hover / focus a column for the day's result.
+  const ds = self.CUP_budget.days(v.history, p);
+  $("cols").innerHTML = ds.map(d => {
+    const name = new Date(p.ws + d.i * 864e5).toLocaleDateString("zh-CN", { weekday: "short" });
+    let fill = "";
+    if (d.state === "data") {
+      const dsh = d.b > 0 ? Math.min(1, d.debtIn / d.b) : 0, osh = d.b > 0 ? Math.min(1 - dsh, d.u / d.b) : 0;
+      if (dsh > 0) fill += `<i class="d" style="height:${100 * dsh}%;background-color:${COLORS[2]}"></i>`;   // striped: borrowed from the day before
+      if (osh > 0) fill += `<i style="height:${100 * osh}%;bottom:${100 * dsh}%;background:${COLORS[d.level]}"></i>`;
+    }
+    return `<div class="col ${d.state} ${d.today ? "today" : d.i < p.idx ? "past" : ""}" tabindex="0" data-tip="${esc(tipText(d, name)).replace(/"/g, "&quot;")}"><span>${d.b}</span><div class="b" style="height:100px">${fill}</div><span>${name}</span></div>`;
   }).join("");
 }
+// Hover text of a day column: what was used, and the verdict (over / left).
+function tipText(d, name) {
+  if (d.state === "future") return `${name}：还没到`;
+  if (d.state === "none") return `${name}：没有记录（扩展开始记录之前）`;
+  const now = d.today ? "目前" : "";
+  const lines = [`${name} · 当天预算 ${d.b}%`, `${d.today ? "今天目前" : "当天"}用了 ${fmt(d.u)}%` + (d.partial ? "（从开始记录算起）" : "")];
+  if (d.debtIn > 0) lines.push(`另外要补前一天超出的 ${wholeUp(d.debtIn)}%`);
+  lines.push(d.bal > 0 ? `糟糕，${now}超了 ${wholeUp(d.bal)}%` + (d.today ? "" : "，会占用后面的额度")
+    : d.bal < 0 ? (wholeDown(-d.bal) > 0 ? `太好了，${now}${d.today ? "还" : ""}余了 ${wholeDown(-d.bal)}%` : `${now}${d.today ? "还" : ""}余不到 1%`) : `${now}刚好用完`);
+  return lines.join("\n");
+}
 // One short line under the gauge: Weekly reading state + Gist sync state in a few words (details are in 设置与同步).
-function statusLine(w, sy) {
+function statusLine(w, sy, v) {
   const hm = t => t ? new Date(t).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : "";
-  const hasNum = typeof w.used === "number";
+  const hms = t => t ? new Date(t).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+  const hasNum = typeof w.used === "number", cap = v && v.capture;
   if (w.state === "failed") return ["bad", "读取失败，" + (hasNum ? "显示上次读数 " + hm(w.at) : "请看设置与同步")];
-  if (w.state === "not-ready") return ["warn", "页面未就绪" + (hasNum ? "，显示上次读数 " + hm(w.at) : "，请打开 设置 → 用量")];
+  if (w.state === "not-ready") {
+    const short = cap && cap.state === "failed" && cap.error ? String(cap.error).split(/[（，；]/)[0] : "";
+    return ["warn", short ? `没能刷新：${short}` + (hasNum ? "，显示上次读数 " + hm(w.at) : "") : "页面未就绪" + (hasNum ? "，显示上次读数 " + hm(w.at) : "，请打开 设置 → 用量")];
+  }
   if (w.state === "reading" && !hasNum) return ["warn", "正在读取…"];
-  if (sy.state === "ok") return ["ok", "已同步 " + hm(sy.at || w.at)];
+  if (sy.state === "ok") return ["ok", "已同步 " + hms(sy.at || w.at)];
   if (sy.state === "error") return ["bad", "读取正常，同步失败"];
   if (sy.state === "no-token") return ["warn", "读取正常，未填令牌，没有同步"];
-  return ["ok", "读取正常 " + hm(w.at)];
+  return ["ok", "已更新 " + hms(w.at)];
 }
 
 function show(v) {
@@ -115,7 +135,7 @@ function show(v) {
   $("syv").textContent = sy.text;
   $("synote").textContent = [sy.detail, sy.at ? tm(sy.at) : "", v.token ? "Token 已保存" : ""].filter(Boolean).join(" · ");
   drawPlan(w, v);
-  const [sc, st] = statusLine(w, sy); $("status").className = "status center " + sc; $("status").innerHTML = "<i></i>" + esc(st);
+  const [sc, st] = statusLine(w, sy, v); $("status").className = "status center " + sc; $("status").innerHTML = "<i></i>" + esc(st);
   $("reinj").hidden = !(tabInfo && tabInfo.tabs.length && !tabInfo.tabs.every(t => t.injected));
 
   // --- Advanced Diagnostics (collapsed by default): the former sections 1-3 + safe JSON
@@ -145,14 +165,26 @@ function show(v) {
   // The token itself is never part of this object (only tokenSaved: true/false).
   const safe = { version: chrome.runtime.getManifest().version, view: { weekly: { state: w.state, used: hasNum ? w.used : null, msg: w.msg }, sync: { state: sy.state, text: sy.text } },
     tabs: tabInfo && tabInfo.tabs.map(t => ({ path: t.path, hash: t.hash, usagePage: t.route.usage, injected: t.injected, err: t.err })), liveDiag: d, lastStoredDiag: v.diag || null,
-    lastGoodWeekly: v.weekly || null, auto: v.auto || null, lastReadFailure: v.readFail || null, tabScans: v.tabScans || null,
+    lastGoodWeekly: v.weekly || null, history: v.history ? { ws: v.history.ws, samples: v.history.samples.length } : null, auto: v.auto || null, capture: v.capture || null, lastReadFailure: v.readFail || null, tabScans: v.tabScans || null,
     status: v.status && { ok: v.status.ok, msg: v.status.msg, used: v.status.used, reset: v.status.reset, resetAt: v.status.resetAt, at: v.status.at }, gist: gs || null, tokenSaved: !!v.token, refreshMin: v.refreshMin };
   $("diag").textContent = JSON.stringify(safe, null, 1);
 }
-const load = cb => chrome.storage.local.get({ status: null, diag: null, gist: null, token: "", refreshMin: 3, weekly: null, readFail: null, tabScans: null, auto: null, lastResetAt: null }, cb);
-load(v => { $("rm").value = v.refreshMin; show(v); });
-probeTabs().then(r => { tabInfo = r; load(show); });
+const load = cb => chrome.storage.local.get({ status: null, diag: null, gist: null, token: "", refreshMin: 3, weekly: null, readFail: null, tabScans: null, auto: null, lastResetAt: null, history: null, capture: null }, cb);
+// Capture = ask the background worker to read the weekly number NOW (works from any page; no usage tab needed). manual = the refresh button
+// (may open a background usage tab as a last resort); opening the popup and the 20 s timer never touch any page.
+let busy = false;
+async function capture(manual) {
+  if (busy) return; busy = true;
+  const b = $("rf"); b.disabled = true; b.classList.add("spin");
+  try { await Promise.race([chrome.runtime.sendMessage({ type: "capture", manual: !!manual }), new Promise(r => setTimeout(r, 20000))]); } catch (e) { /* worker restarting: the next tick retries */ }
+  try { tabInfo = await probeTabs(); } catch (e) { /* ignore */ }
+  b.disabled = false; b.classList.remove("spin"); busy = false; load(show);
+}
+load(v => { $("rm").value = v.refreshMin; show(v); capture(false); });      // draw what we have at once, then refresh it
+probeTabs().then(r => { tabInfo = r; load(show); });                          // (in parallel) which claude.ai tabs exist / have the script
 chrome.storage.onChanged.addListener(() => load(show));
+setInterval(() => { if (!document.hidden) capture(false); }, 20000);        // while the window stays open
+$("rf").onclick = () => capture(true);
 $("reinj").onclick = () => { $("reinj").textContent = "注入中…"; chrome.runtime.sendMessage({ type: "reinject" }, async res => {
   $("reinj").textContent = "在已打开的 claude.ai 标签页重新注入"; await new Promise(r => setTimeout(r, 2500)); tabInfo = await probeTabs(); load(show);
   if (res && res.errors && res.errors.length) $("saved").textContent = "注入失败：" + res.errors[0]; }); };
@@ -164,3 +196,21 @@ $("save").onclick = () => {
 };
 
 $("advice").onclick = () => { $("advbox").hidden = !$("advbox").hidden; };
+
+// Instant tooltip for the day columns (a native title tooltip is slow and unreliable inside a popup).
+const tip = document.getElementById("tip");
+function showTip(el) {
+  tip.textContent = el.dataset.tip; tip.hidden = false;
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(4, Math.min(document.documentElement.clientWidth - w - 4, r.left + r.width / 2 - w / 2)) + "px";
+  tip.style.top = (r.top - h - 6 >= 4 ? r.top - h - 6 : r.bottom + 6) + "px";      // above the element, or below it when it sits at the top edge
+}
+const colOf = e => e.target.closest && e.target.closest(".col");
+$("cols").addEventListener("mouseover", e => { const c = colOf(e); if (c) showTip(c); });
+$("cols").addEventListener("mouseout", () => { tip.hidden = true; });
+$("cols").addEventListener("focusin", e => { const c = colOf(e); if (c) showTip(c); });
+$("cols").addEventListener("focusout", () => { tip.hidden = true; });
+$("rf").addEventListener("mouseenter", () => showTip($("rf")));
+$("rf").addEventListener("mouseleave", () => { tip.hidden = true; });
+$("rf").addEventListener("focus", () => showTip($("rf")));
+$("rf").addEventListener("blur", () => { tip.hidden = true; });

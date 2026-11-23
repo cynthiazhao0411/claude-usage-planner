@@ -104,5 +104,32 @@ const BUD = require(path.join(SRC, "budget.js"));
   check("P13 no usage reading: gauge shows —, 转移建议 hidden, message says to open 设置 → 用量", (await pp.locator("#left").innerText()).trim() === "—" && !(await pp.locator("#advice").isVisible()) && /还没有读数/.test(await pp.locator("#msg").innerText()), await pp.locator("#msg").innerText());
   await E.ctx.close();
 
+  // ---- P14: real daily columns from the weekly history + hover text (clock frozen to Wednesday 2026-11-25 12:00Z inside the popup page)
+  E = await launch({ token: "ghp_FAKE" });
+  pp = await E.ctx.newPage();
+  const NOW = Date.parse("2026-11-25T12:00:00Z");
+  await pp.addInitScript(T => { const RD = Date; window.Date = class extends RD { constructor(...a) { if (a.length === 0) super(T); else super(...a); } static now() { return T; } }; }, NOW);
+  await pp.goto(`chrome-extension://${E.id}/popup.html`);
+  const ws = await pp.evaluate(() => self.CUP_budget.plan(0, null, Date.now()).ws), at = (d, h) => ws + d * 864e5 + h * 36e5;
+  await E.sw.evaluate(o => chrome.storage.local.set(o), { weekly: { used: 33, reset: "Resets Monday 12:00 AM", resetAt: { dow: 1, hh: 0, mm: 0 }, at: NOW },
+    history: { ws, samples: [[at(0, 10), 12], [at(0, 20), 20], [at(1, 9), 31], [at(2, 9), 33]] } });   // Mon 20 (over 6), Tue +11 (debt 6 -> over 3), Wed +2 (today)
+  await pp.reload(); await sleep(2500); await pp.click("#wkd summary");
+  const tips = await pp.locator("#cols .col").evaluateAll(els => els.map(e => e.dataset.tip));
+  check("P14 Monday tip: used 20 of 14 -> 糟糕，超了 6%", tips[0] === "周一 · 当天预算 14%\n当天用了 20%\n糟糕，超了 6%，会占用后面的额度", JSON.stringify(tips[0]));
+  check("P14b Tuesday tip: carries Monday's 6% debt, ends 3% over", tips[1] === "周二 · 当天预算 14%\n当天用了 11%\n另外要补前一天超出的 6%\n糟糕，超了 3%，会占用后面的额度", JSON.stringify(tips[1]));
+  check("P14c Wednesday (today) tip: 目前 wording, 太好了 still 9% left; Thursday 还没到", tips[2] === "周三 · 当天预算 14%\n今天目前用了 2%\n另外要补前一天超出的 3%\n太好了，目前还余了 9%" && tips[3] === "周四：还没到", JSON.stringify(tips.slice(2, 4)));
+  const fills = i => pp.locator(`#cols .col:nth-child(${i}) .b i`).evaluateAll(els => els.map(e => ({ h: Math.round(parseFloat(e.style.height)), bg: e.style.backgroundColor || e.style.background })));
+  const f1 = await fills(1), f2 = await fills(2), f3 = await fills(3), f4 = await fills(4);
+  check("P14d Monday: one full red fill; Tuesday: red debt part (43%) + red rest (57%, full column); Wednesday: red 21% debt + green own use; Thursday empty",
+    f1.length === 1 && f1[0].h === 100 && /bad/.test(f1[0].bg) && f2.length === 2 && f2[0].h === 43 && /bad/.test(f2[0].bg) && f2[1].h === 57 && /bad/.test(f2[1].bg) && f3.length === 2 && f3[0].h === 21 && /bad/.test(f3[0].bg) && /ok/.test(f3[1].bg) && f4.length === 0, JSON.stringify([f1, f2, f3, f4]));
+  await pp.hover("#cols .col:nth-child(1)"); await sleep(200);
+  check("P14e hovering Monday shows the tooltip with that text", (await pp.locator("#tip").isVisible()) && (await pp.locator("#tip").innerText()).includes("糟糕，超了 6%"), await pp.locator("#tip").innerText());
+  await pp.mouse.move(5, 5); await sleep(200);
+  check("P14f tooltip hides again when the pointer leaves", !(await pp.locator("#tip").isVisible()));
+  await E.sw.evaluate(() => chrome.storage.local.remove("history")); await sleep(600);
+  const tips2 = await pp.locator("#cols .col").evaluateAll(els => els.map(e => e.dataset.tip));
+  check("P14g without any history: earlier days say 没有记录, today counts from the live reading (从开始记录算起), nothing crashes", /没有记录/.test(tips2[0]) && /没有记录/.test(tips2[1]) && /从开始记录算起/.test(tips2[2]), JSON.stringify(tips2.slice(0, 3)));
+  await E.ctx.close();
+
   console.log(failed ? `\n${failed} FAILED` : "\nall popup cases passed"); process.exit(failed ? 1 : 0);
 })().catch(e => { console.error("ERROR", e); process.exit(2); });

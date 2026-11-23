@@ -13,7 +13,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const set = o => sw.evaluate(o => chrome.storage.local.set(o), o);
   await sleep(1000);
   let a = await alarms();
-  check("A1 default interval (3 min) -> one alarm 'cup-auto', period 3", a.length === 1 && a[0].name === "cup-auto" && a[0].periodInMinutes === 3, JSON.stringify(a));
+  check("A1 default interval (1 min) -> one alarm 'cup-auto', period 1", a.length === 1 && a[0].name === "cup-auto" && a[0].periodInMinutes === 1, JSON.stringify(a));
   await set({ refreshMin: 5 }); await sleep(800); a = await alarms();
   check("A2 interval changed to 5 -> still ONE alarm, period 5 (no duplicate)", a.length === 1 && a[0].periodInMinutes === 5, JSON.stringify(a));
   await set({ refreshMin: 5 }); await sleep(500);

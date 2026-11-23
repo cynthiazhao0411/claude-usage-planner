@@ -112,7 +112,7 @@ async function launch() {
   // ---- R7: direct load of /new#settings/usage and of /settings/usage
   for (const u of ["https://claude.ai/new#settings/usage", "https://claude.ai/settings/usage"]) {
     const E2 = await launch(); const p2 = await E2.ctx.newPage(); await p2.goto(u);
-    const x = await E2.until(dd => dd.scanned === true && dd.ok === true, 7000);
+    const x = await E2.until((dd, st) => dd.scanned === true && dd.ok === true && st && st.ok, 9000);   // status is written after diag
     check(`R7 direct load ${u.replace("https://claude.ai", "")} -> read 65`, x.ok && x.s.diag.used === 65 && x.s.status.ok, JSON.stringify(x.s.diag.route));
     await E2.ctx.close();
   }

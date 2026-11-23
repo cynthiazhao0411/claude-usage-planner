@@ -19,16 +19,21 @@
     return { tabs, usage, scanned, best: good[0] || null, failed: scanned.find(t => !t.diag.ok) || null };
   }
 
-  function weekly(tabInfo, v) {
-    v = v || {};
-    const L = live(tabInfo), w = v.weekly;
+  const FRESH = 15 * 60000;   // a capture (API / page) newer than this counts as a live reading
+  function weekly(tabInfo, v, now) {
+    v = v || {}; now = now == null ? Date.now() : now;
+    const L = live(tabInfo), w = v.weekly, cap = v.capture;
     const last = w && num(w.used) ? { used: w.used, reset: w.reset, resetAt: w.resetAt, at: w.at } : {};
+    const why = cap && cap.state === "failed" && cap.error ? "；" + cap.error : "";     // why the latest capture failed (not logged in, offline ...)
+    // The background capture (API, works from any page) is a live reading too, unless an open usage tab was read even more recently.
+    if (cap && cap.state === "ok" && w && num(w.used) && now - w.at < FRESH && !(L.best && (L.best.diag.at || 0) > w.at))
+      return { state: "ok", used: w.used, reset: w.reset, resetAt: w.resetAt, at: w.at, live: true, via: w.via || "api", msg: "读取成功" };
     if (L.best) { const d = L.best.diag; return { state: "ok", used: d.used, reset: d.reset, resetAt: d.resetAt, at: d.at, live: true, msg: "读取成功" }; }
     if (!tabInfo) return { state: "reading", ...last, msg: "正在读取…" };
     if (L.failed) return { state: "failed", ...last, msg: "读取失败：" + (L.failed.diag.reason || "没识别出每周数字") };
-    if (!L.tabs.length) return { state: "not-ready", ...last, msg: "页面未就绪：没有打开的 claude.ai 标签页，请打开 设置 → 用量" };
-    if (!L.tabs.some(t => t.injected)) return { state: "not-ready", ...last, msg: "页面未就绪：标签页里没有扩展脚本，请点“重新注入”或刷新标签页" };
-    if (!L.usage.length) return { state: "not-ready", ...last, msg: "页面未就绪：请在 claude.ai 打开 设置 → 用量" };
+    if (!L.tabs.length) return { state: "not-ready", ...last, msg: "页面未就绪：没有打开的 claude.ai 标签页，请打开 设置 → 用量" + why };
+    if (!L.tabs.some(t => t.injected)) return { state: "not-ready", ...last, msg: "页面未就绪：标签页里没有扩展脚本，请点“重新注入”或刷新标签页" + why };
+    if (!L.usage.length) return { state: "not-ready", ...last, msg: "页面未就绪：请在 claude.ai 打开 设置 → 用量" + why };
     return { state: "reading", ...last, msg: "正在读取…" };   // usage tab is there and injected, first scan not reported yet
   }
 

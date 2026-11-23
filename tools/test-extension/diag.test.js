@@ -54,17 +54,17 @@ const txt = async p => { await p.evaluate(() => { document.getElementById("set")
   check("B  Weekly 65% stays correct while Gist shows 同步失败 (令牌无效) as a separate item", /65%/.test(hb) && /读取成功/.test(hb) && /同步失败/.test(hb) && /令牌无效/.test(hb) && /每周读数：65%/.test(t) && /Gist 写入失败：令牌无效/.test(t), hb.replace(/\n/g, " "));
   await E.ctx.close();
 
-  // ---------- C. OLD-style manifest (content script only on /settings/*): reproduces "not injected", then one-click re-inject fixes it
+  // ---------- C. OLD-style manifest (content script only on /settings/*): the script is NOT injected after an SPA navigation.
+  // 1.7.0: opening the popup captures, and a capture that finds an open usage tab without the script injects it itself (self-heal); the manual
+  // 重新注入 button stays for the case where that cannot happen.
   const old = fs.mkdtempSync(path.join(os.tmpdir(), "extold-")); for (const f of fs.readdirSync(SRC)) fs.copyFileSync(path.join(SRC, f), path.join(old, f));
   const mf = JSON.parse(fs.readFileSync(path.join(old, "manifest.json"), "utf8")); mf.content_scripts[0].matches = ["https://claude.ai/settings/*"]; fs.writeFileSync(path.join(old, "manifest.json"), JSON.stringify(mf));
   E = await launch(old);
   usage = await E.ctx.newPage(); await usage.goto("https://claude.ai/"); await usage.click("#go"); await sleep(4000);
-  pp = await E.popup(); t = await txt(pp);
-  check("C1 script NOT injected after SPA navigation is stated explicitly as 页面未就绪", /页面未就绪/.test(t) && /没有扩展脚本/.test(t) && /未注入/.test(t) && /后台从未收到页面消息/.test(t) && !/还没读到数据/.test(t), t.split("\n").slice(0, 6).join(" | "));
-  check("C2 re-inject button is offered", await pp.locator("#reinj").isVisible());
-  await pp.click("#reinj"); await sleep(6000);
-  t = await txt(pp);
-  check("C3 after one click: injected, Weekly 65 read, Gist written", /65%/.test(await headline(pp)) && /读取成功/.test(await headline(pp)) && /已写入 Gist|Gist 已是最新/.test(t), (await headline(pp)).replace(/\n/g, " "));
+  const pre = await E.sw.evaluate(() => chrome.storage.local.get("diag"));
+  check("C0 (precondition) old manifest: nothing was injected by navigation alone, the worker never got a page message", !pre.diag);
+  pp = await E.popup(); await sleep(6000); t = await txt(pp);
+  check("C1 opening the popup self-heals: script injected into the open usage tab, Weekly 65 read, Gist written, no manual button needed", /65%/.test(await headline(pp)) && /读取成功/.test(await headline(pp)) && /已写入 Gist|Gist 已是最新/.test(t) && !(await pp.locator("#reinj").isVisible()), (await headline(pp)).replace(/\n/g, " "));
   await E.ctx.close();
 
   // ---------- D. unrecognised DOM: popup explains what it saw, session masked, nothing written

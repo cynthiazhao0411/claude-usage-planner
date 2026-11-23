@@ -1,5 +1,6 @@
 "use strict";
 // Reads the WEEKLY usage percentage from the usage page the user already has open. Read-only: no network calls, no internal endpoints.
+// (1.7.0: this is now the FALLBACK; the first choice is usage-api.js, see background.js captureNow().)
 //
 // How it decides (label + DOM structure, never "first number" / "biggest number"):
 //  1. Every displayed percentage ("65% used", or a role=progressbar) is a "meter".

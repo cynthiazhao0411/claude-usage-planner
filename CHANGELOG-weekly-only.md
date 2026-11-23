@@ -57,3 +57,20 @@
 - extension/budget.js  New plan(used, resetAt, now) (same maths as app.js calc(), plus runOut projection); badge() now built on it, so popup gauge == toolbar badge. Colour rule for badge and popup: <=50% of today's budget used green, 51-70% yellow, >=71% red; pill texts follow it ("已超计划" only when really over). Reset moment: from the page, else the last absolute one seen (storage lastResetAt), else Monday 00:00.
 - Planner web app (index.html / app.js / style.css / sw.js): unchanged (phone keeps using it).
 - tools/test-extension: popup/diag/route tests updated for the new layout (Weekly/Gist cards live in the collapsed 设置与同步); popup.test.js P11-P13 now cover gauge == badge, colour, no manual controls, week details, advice panel, no-reading state.
+
+# extension 1.6.0: weekly history + real daily columns
+- extension/background.js  recordHistory(): chrome.storage.local `history` = { ws, samples: [[time, weekly%], ...] }, one sample per CHANGE of the weekly number, current week only (a different week start or a lower number starts it again). Independent of token / Gist. resetFor() shared with the badge.
+- extension/budget.js  days(history, plan): per-day real usage = used at end of day - used at start of day; per day { state: future / none / data, u, partial, debtIn, bal, level }. bal = used at end of day - cumulative budget (same as -left in the gauge), so over / left-over agree with the gauge.
+- extension/popup.js / popup.css / popup.html  本周详情 columns now show REAL daily usage (not the cumulative waterfall); the part a day ran over appears as a striped red segment at the bottom of the next day; no-record days = dashed empty column, future days = grey dashed. Instant tooltip on hover/focus: "糟糕，超了 x%" / "太好了，余了 x%" (today: 目前...), plus the day's budget, use and the debt it had to pay.
+- Planner web app unchanged (its own weekly bars still use its single weekly number).
+- tools/test-extension: new days.test.js; sync.test.js (history recorded once per change, other-week history dropped); popup.test.js P14 (tips, fills, hover, no-history).
+
+
+# extension 1.7.0 (capture from any page + refresh button)
+- NEW extension/usage-api.js  weekly number straight from claude.ai's usage endpoint with the browser's own sign-in (undocumented endpoint; only `seven_day` is used, the session number is dropped). Falls back to the page reading (parse.js) when it fails.
+- extension/background.js  captureNow(): API (worker) -> API (inside an open claude.ai tab) -> usage page; single-flight; triggers: popup open, 1-min alarm, reply finished (webRequest `*completion*`, debounced 3 s), switching to a claude.ai tab (15 s throttle), install/startup. Automatic captures never open tabs; only the refresh button may open (and close) a background usage tab. History no longer wipes on <= 1.5 point rounding drops.
+- extension/popup.*  Circular-arrow refresh button (top right, tooltip "刷新", spins while busy); popup captures on open and every 20 s while open; status line shows the reason when a capture fails.
+- extension/content.js  Removed the 3-minute reload timer; refresh only on request.
+- extension/view.js  A fresh background capture counts as a live reading.
+- manifest  1.7.0, permission `webRequest`; default refresh interval 3 -> 1 min (migrated once).
+- tools/test-extension  New usage-api.test.js (21 cases), capture.test.js (29 cases); view.test.js +6; alarm / diag / route tests updated to the new behaviour. popup.test.js P14c/d and chain.test.js ("only Current Session") fail the same way on the original v35 (P14 is timezone dependent: passes with TZ=UTC).

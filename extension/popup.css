@@ -4,6 +4,13 @@
 body{width:330px;margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"PingFang SC","Noto Sans SC","Segoe UI",sans-serif}
 main{padding:10px 10px 14px}
 h1{font-size:15px;margin:2px 0 0}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+button.icon{display:inline-grid;place-items:center;width:30px;height:30px;padding:0;border-radius:50%;background:transparent;color:var(--mute);border:1px solid transparent;transition:color .15s,background .15s,border-color .15s}
+button.icon:hover,button.icon:focus-visible{color:var(--ink);background:var(--card);border-color:var(--line)}
+button.icon:disabled{cursor:progress;color:var(--ok)}
+button.icon.spin svg{animation:rot .8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){button.icon.spin svg{animation:none;opacity:.6}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px;margin:8px 0}
 .center{text-align:center;margin:6px 0 0}
 .legend,.note{color:var(--mute);font-size:12px}
@@ -38,7 +45,11 @@ summary{cursor:pointer;font-weight:700;font-size:13px}
 .col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px;color:var(--mute)}
 .col .b{width:100%;border:2px solid var(--line);border-radius:8px 8px 4px 4px;position:relative;overflow:hidden}
 .col .b i{position:absolute;left:0;right:0;bottom:0}
+.col .b i.d{background-image:repeating-linear-gradient(45deg,#0005 0 3px,transparent 3px 6px)}
 .col.past .b{background:var(--track);border-color:var(--track)}
+.col.none .b,.col.future .b{border-style:dashed;background:transparent}
+.col.none,.col.future{opacity:.7}
+.col{cursor:default}
 .col.today{color:var(--ink);font-weight:700}
 .col.today .b{border-color:var(--ink)}
 .box{padding:8px;border-radius:8px;background:#8881;margin:8px 0;word-break:break-all;border-left:4px solid #8886}
@@ -51,3 +62,4 @@ details details{margin-top:10px}pre{white-space:pre-wrap;font-size:11px;max-heig
 small{color:var(--mute)}
 [hidden]{display:none !important}
 @media (prefers-reduced-motion:no-preference){#arc{transition:stroke-dasharray .5s}}
+#tip{position:fixed;z-index:20;max-width:260px;padding:6px 9px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:12px;line-height:1.45;white-space:pre-line;pointer-events:none;box-shadow:0 2px 10px #0008}

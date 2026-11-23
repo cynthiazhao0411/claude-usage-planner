@@ -64,6 +64,13 @@ const used = () => JSON.parse(gist.files["usage.json"].content);
   calls.length = 0; await send(await read("weekly66_session54"));
   check("Weekly changed 65 -> 66 -> Gist updated to 66", used().used === 66 && writes().length === 1 && badgeText === ctx.CUP_budget.badge(66, { dow: 1, hh: 0, mm: 0 }, Date.now()).text, `gist used=${used().used}, badge=${badgeText}`);
 
+  // H. weekly history (temporary DB for the popup's real daily columns): one sample per CHANGE, current week only
+  const hs = store.history || {};
+  check("History: 65 then 66 recorded once each (the unchanged 65 added nothing), tagged with this week's start", Array.isArray(hs.samples) && hs.samples.map(x => x[1]).join() === "65,66" && hs.ws === ctx.CUP_budget.plan(66, { dow: 1, hh: 0, mm: 0 }, Date.now()).ws, JSON.stringify(hs));
+  store.history = { ws: hs.ws - 7 * 864e5, samples: [[1, 90]] };   // pretend this is last week's history
+  await send(await read("weekly66_session54"));
+  check("History from another week is dropped when this week's first reading arrives", store.history.ws === hs.ws && store.history.samples.length === 1 && store.history.samples[0][1] === 66, JSON.stringify(store.history));
+
   // C2. weekly same, only reset changed -> written; relative reset text -> existing dow/hh/mm kept
   calls.length = 0; await send(await read("reset_fri"));
   check("Reset changed Mon 00:00 -> Fri 9:00 (weekly 65 unchanged) -> Gist updated", used().dow === 5 && used().hh === 9 && used().mm === 0 && used().weekly_usage === 65 && writes().length === 1, JSON.stringify(used()));

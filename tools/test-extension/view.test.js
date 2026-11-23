@@ -48,4 +48,20 @@ check("S6 skipped (nothing read) -> 等待读取", s.text === "等待读取");
 s = V.sync({ token: "t", gist: null });
 check("S7 token, nothing attempted -> 等待首次同步", s.text === "等待首次同步");
 
+// --- 1.7.0 background capture (API / page) counts as a live reading, with no claude.ai tab at all
+const NOW = 10 * 3600e3, cap = (state, extra) => ({ state, via: "api", at: NOW - 1000, error: "", ...extra });
+const wkApi = (at = NOW - 1000) => ({ used: 63.4, reset: "Resets Monday 12:00 AM", resetAt: { dow: 1, hh: 0, mm: 0 }, at, via: "api" });
+w = V.weekly({ tabs: [] }, { weekly: wkApi(), capture: cap("ok") }, NOW);
+check("C1 fresh API capture, no claude.ai tab -> Weekly ok, live, used 63.4", w.state === "ok" && w.used === 63.4 && w.live && w.via === "api", JSON.stringify(w));
+w = V.weekly({ tabs: [] }, { weekly: wkApi(NOW - 20 * 60000), capture: cap("ok") }, NOW);
+check("C2 capture older than 15 min is not 'live' any more -> 页面未就绪 with the last reading", w.state === "not-ready" && w.used === 63.4, JSON.stringify(w));
+w = V.weekly({ tabs: [] }, { weekly: wkApi(NOW - 90000), capture: cap("failed", { error: "没有登录 claude.ai" }) }, NOW);
+check("C3 capture failed -> not ok, last reading kept, the reason is in the message", w.state === "not-ready" && w.used === 63.4 && /没有登录 claude\.ai/.test(w.msg), JSON.stringify(w));
+w = V.weekly({ tabs: [tab("/settings/usage", "", okDiag(70, NOW - 100))] }, { weekly: wkApi(NOW - 5000), capture: cap("ok") }, NOW);
+check("C4 an open usage tab read more recently than the API capture wins (70)", w.state === "ok" && w.used === 70, JSON.stringify(w));
+w = V.weekly({ tabs: [tab("/settings/usage", "", okDiag(70, NOW - 9000))] }, { weekly: wkApi(NOW - 1000), capture: cap("ok") }, NOW);
+check("C5 the newer API capture wins over an older page reading (63.4)", w.state === "ok" && w.used === 63.4, JSON.stringify(w));
+w = V.weekly({ tabs: [] }, { weekly: wkApi(), capture: cap("failed", { error: "x" }) }, NOW);
+check("C6 no capture record (older versions' storage) behaves exactly as before", V.weekly({ tabs: [] }, { weekly: last }, NOW).state === "not-ready");
+
 console.log(failed ? `\n${failed} FAILED` : "\nall view cases passed"); process.exit(failed ? 1 : 0);

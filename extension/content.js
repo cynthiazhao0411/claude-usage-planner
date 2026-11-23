@@ -72,19 +72,17 @@
   setTimeout(scan, 1200);
   const iv2 = setInterval(() => { if (!alive()) clearInterval(iv2); else if (onUsage()) scan(); }, 30000);
 
-  // Auto refresh: click the page's own refresh control; fall back to reloading the tab only if there is none (usage page only).
-  function refresh(defer) {     // defer = manual popup button: answer first, reload a moment later
+  // Page refresh (fallback tier only: the background asks for it when the API capture is not possible): click the page's own refresh control,
+  // else reload this usage tab. There is no timer here any more; the periodic work is done by the background worker.
+  function refresh(defer) {     // defer = answer first, reload a moment later
     if (!alive() || !seenUsagePage || !onUsage()) return null;
     const btn = [...document.querySelectorAll("button,[role=button]")].find(b =>
       /refresh|刷新|reload/i.test((b.getAttribute("aria-label") || "") + " " + (b.getAttribute("title") || "")));
-    if (btn) { btn.click(); return "button"; }
+    if (btn) { btn.click(); setTimeout(scan, 2500); return "button"; }
     if (defer) setTimeout(() => location.reload(), 100); else location.reload();
     return "reload";
   }
-  let rt = 0;
-  function arm(min) { clearInterval(rt); if (min > 0) rt = setInterval(refresh, Math.max(1, min) * 60000); }
-  try {
-    chrome.storage.local.get({ refreshMin: 3 }, v => arm(v.refreshMin));
-    chrome.storage.onChanged.addListener((c, a) => { if (a === "local" && c.refreshMin) arm(c.refreshMin.newValue); });
-  } catch (e) { /* context invalidated */ }
+  chrome.runtime.onMessage.addListener((m, sender, reply) => {
+    if (m && m.type === "refresh" && alive()) { reply({ how: refresh(true) }); }
+  });
 })();
