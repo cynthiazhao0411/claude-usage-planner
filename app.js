@@ -102,6 +102,7 @@ function render() {
   $("pill").textContent = T.pills[lv];
   $("pill").style.background = COLORS[lv];
   $("pill").title = `每天计划 ${c.daily}%，到今天累计 ${c.cum}%`;  // hover tooltip
+  drawSession();
 
   // Projection: when would the quota run out if the average rate so far continued?
   const elapsed = c.now - c.ws;
@@ -243,7 +244,26 @@ const hhmm = () => new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", min
 const syncErr = e => "同步失败：" + (/^40[13]$/.test(e.message) ? "令牌无效或没有 gist 权限" : "网络或令牌有问题");
 // Gist format: weekly_usage is the explicit weekly field; `used` is a legacy mirror (older planner copies / older extension versions read it).
 // weekly_reset is the reset text the extension saw on the usage page (informational; dow/hh/mm are what the planner uses).
-const payload = () => JSON.stringify({ weekly_usage: S.used, used: S.used, dow: S.dow, hh: S.hh, mm: S.mm, ts: S.ts, ...(S.wreset ? { weekly_reset: S.wreset } : {}) });
+// session_usage / session_reset / session_at: the 5-hour session written by the extension (2.0.0); the planner only carries them along so a push never erases them.
+const payload = () => JSON.stringify({ weekly_usage: S.used, used: S.used, dow: S.dow, hh: S.hh, mm: S.mm, ts: S.ts, ...(S.wreset ? { weekly_reset: S.wreset } : {}),
+  ...(S.sess ? { session_usage: S.sess.used, session_reset: S.sess.reset, session_at: S.sess.at } : {}) });
+// 5-hour session from the Gist -> S.sess, newest reading wins. Shown on its own line; never touches the weekly plan.
+function readSession(d) {
+  const u = d && parseFloat(d.session_usage), at = d && +d.session_at || 0;
+  if (!isFinite(u) || u < 0 || u > 100) return false;
+  if (S.sess && S.sess.at >= at) return false;
+  S.sess = { used: u, reset: typeof d.session_reset === "string" ? d.session_reset : null, at }; return true;
+}
+function drawSession() {
+  const el = $("sess"); if (!el) return;
+  const s = S.sess, t = s && s.reset ? Date.parse(s.reset) : NaN, now = Date.now();
+  const hm = x => new Date(x).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+  el.hidden = !s;
+  if (!s) return;
+  const stale = isFinite(t) && t <= now;
+  el.classList.toggle("stale", stale);
+  el.textContent = stale ? `5 小时窗口：${hm(t)} 已重置，下次使用后更新` : `5 小时窗口：已用 ${fmt(s.used)}%` + (isFinite(t) ? ` · ${hm(t)} 重置` : "");
+}
 const readWeekly = d => { const v = [d && d.weekly_usage, d && d.used].find(x => x !== null && x !== "" && isFinite(parseFloat(x))); return v === undefined ? NaN : parseFloat(v); };  // new field first, old `used` as fallback
 async function ensureGist() {  // find the sync Gist (so a second device reuses it) or create it
   let id = lsGet(GID); if (id) return id;
@@ -271,6 +291,7 @@ async function pull() {
     const r = await gh("/gists/" + id); if (!r.ok) throw new Error(r.status);
     const f = (await r.json()).files[GFILE];
     const d = f && JSON.parse(f.content);
+    if (readSession(d)) { drawSession(); save(); }
     if (d && d.ts > (S.ts || 0) && isFinite(readWeekly(d))) {   // a Gist without any weekly number is ignored, never read as 0
       S.used = clamp(readWeekly(d)); S.wreset = typeof d.weekly_reset === "string" ? d.weekly_reset : ""; S.dow = +d.dow || 0; S.hh = +d.hh || 0; S.mm = +d.mm || 0; S.ts = d.ts;
       $("hh").value = S.hh; $("mm").value = S.mm; $("dow").value = S.dow;

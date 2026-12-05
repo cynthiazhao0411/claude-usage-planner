@@ -98,6 +98,16 @@ function tipText(d, name) {
     : d.bal < 0 ? (wholeDown(-d.bal) > 0 ? `太好了，${now}${d.today ? "还" : ""}余了 ${wholeDown(-d.bal)}%` : `${now}${d.today ? "还" : ""}余不到 1%`) : `${now}刚好用完`);
   return lines.join("\n");
 }
+// 5-hour session line (2.0.0): what the last API reading said about the 5-hour window. Informational only -- the weekly plan above never uses it.
+// Once the reset time has passed, the old number is stale: say so instead of showing it as current.
+function sessionText(s, now) {
+  if (!s || typeof s.used !== "number") return null;
+  const t = s.resetIso ? Date.parse(s.resetIso) : NaN;
+  const hm = x => new Date(x).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+  if (isFinite(t) && t <= now) return { short: "已重置", line: `5 小时窗口：${hm(t)} 已重置，下次使用后更新`, stale: true };
+  const pct = fmt(s.used) + "%";
+  return { short: pct + (isFinite(t) ? ` · ${hm(t)} 重置` : ""), line: `5 小时窗口：已用 ${pct}` + (isFinite(t) ? ` · ${hm(t)} 重置` : ""), stale: false };
+}
 // One short line under the gauge: Weekly reading state + Gist sync state in a few words (details are in 设置与同步).
 function statusLine(w, sy, v) {
   const hm = t => t ? new Date(t).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : "";
@@ -135,6 +145,9 @@ function show(v) {
   $("syv").textContent = sy.text;
   $("synote").textContent = [sy.detail, sy.at ? tm(sy.at) : "", v.token ? "Token 已保存" : ""].filter(Boolean).join(" · ");
   drawPlan(w, v);
+  const ss = sessionText(v.session, Date.now());
+  $("sess").hidden = !ss; $("sess").textContent = ss ? ss.line : ""; $("sess").classList.toggle("stale", !!(ss && ss.stale));
+  $("ssv").textContent = ss ? ss.short : "—";
   const [sc, st] = statusLine(w, sy, v); $("status").className = "status center " + sc; $("status").innerHTML = "<i></i>" + esc(st);
   $("reinj").hidden = !(tabInfo && tabInfo.tabs.length && !tabInfo.tabs.every(t => t.injected));
 
@@ -165,11 +178,11 @@ function show(v) {
   // The token itself is never part of this object (only tokenSaved: true/false).
   const safe = { version: chrome.runtime.getManifest().version, view: { weekly: { state: w.state, used: hasNum ? w.used : null, msg: w.msg }, sync: { state: sy.state, text: sy.text } },
     tabs: tabInfo && tabInfo.tabs.map(t => ({ path: t.path, hash: t.hash, usagePage: t.route.usage, injected: t.injected, err: t.err })), liveDiag: d, lastStoredDiag: v.diag || null,
-    lastGoodWeekly: v.weekly || null, history: v.history ? { ws: v.history.ws, samples: v.history.samples.length } : null, auto: v.auto || null, capture: v.capture || null, lastReadFailure: v.readFail || null, tabScans: v.tabScans || null,
-    status: v.status && { ok: v.status.ok, msg: v.status.msg, used: v.status.used, reset: v.status.reset, resetAt: v.status.resetAt, at: v.status.at }, gist: gs || null, tokenSaved: !!v.token, refreshMin: v.refreshMin };
+    lastGoodWeekly: v.weekly || null, history: v.history ? { ws: v.history.ws, samples: v.history.samples.length } : null, capture: v.capture || null, lastReadFailure: v.readFail || null, tabScans: v.tabScans || null,
+    status: v.status && { ok: v.status.ok, msg: v.status.msg, used: v.status.used, reset: v.status.reset, resetAt: v.status.resetAt, at: v.status.at }, gist: gs || null, session: v.session || null, tokenSaved: !!v.token };
   $("diag").textContent = JSON.stringify(safe, null, 1);
 }
-const load = cb => chrome.storage.local.get({ status: null, diag: null, gist: null, token: "", refreshMin: 3, weekly: null, readFail: null, tabScans: null, auto: null, lastResetAt: null, history: null, capture: null }, cb);
+const load = cb => chrome.storage.local.get({ status: null, diag: null, gist: null, token: "", weekly: null, readFail: null, tabScans: null, lastResetAt: null, history: null, capture: null, session: null }, cb);
 // Capture = ask the background worker to read the weekly number NOW (works from any page; no usage tab needed). manual = the refresh button
 // (may open a background usage tab as a last resort); opening the popup and the 20 s timer never touch any page.
 let busy = false;
@@ -180,7 +193,7 @@ async function capture(manual) {
   try { tabInfo = await probeTabs(); } catch (e) { /* ignore */ }
   b.disabled = false; b.classList.remove("spin"); busy = false; load(show);
 }
-load(v => { $("rm").value = v.refreshMin; show(v); capture(false); });      // draw what we have at once, then refresh it
+load(v => { show(v); capture(false); });      // draw what we have at once, then refresh it
 probeTabs().then(r => { tabInfo = r; load(show); });                          // (in parallel) which claude.ai tabs exist / have the script
 chrome.storage.onChanged.addListener(() => load(show));
 setInterval(() => { if (!document.hidden) capture(false); }, 20000);        // while the window stays open
@@ -190,7 +203,7 @@ $("reinj").onclick = () => { $("reinj").textContent = "注入中…"; chrome.run
   if (res && res.errors && res.errors.length) $("saved").textContent = "注入失败：" + res.errors[0]; }); };
 $("copy").onclick = () => { navigator.clipboard.writeText($("diag").textContent).then(() => { $("saved").textContent = "已复制"; }, () => { $("saved").textContent = "复制失败，请手动选择文字"; }); };
 $("save").onclick = () => {
-  const o = { refreshMin: Math.max(0, Math.min(60, parseInt($("rm").value, 10) || 0)) };
+  const o = {};
   const tk = $("tok").value.trim(); if (tk) o.token = tk;
   chrome.storage.local.set(o, () => { $("tok").value = ""; $("saved").textContent = "已保存"; });
 };

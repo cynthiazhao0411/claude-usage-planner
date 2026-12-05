@@ -60,7 +60,7 @@ const claudePages = ctx => ctx.pages().filter(p => /claude\.ai/.test(p.url()));
   check("A2 status line says the number is current (已同步 with a clock time incl. seconds)", /已同步 \d\d:\d\d:\d\d/.test(await pp.locator("#status").innerText()), await pp.locator("#status").innerText());
   let s = await E.store(["weekly", "capture", "orgId", "lastResetAt"]);
   check("A3 stored: weekly 63.4 via api, capture ok, organisation id cached, reset moment from the API", s.weekly.used === 63.4 && s.weekly.via === "api" && s.capture.state === "ok" && s.capture.via === "api" && s.orgId === "org-1" && s.lastResetAt && s.lastResetAt.dow === 1 && s.lastResetAt.hh === 0, JSON.stringify(s));
-  check("A4 Gist written (weekly_usage 63.4, reset Monday 00:00) and the session number (31) is nowhere", getGist().weekly_usage === 63.4 && getGist().dow === 1 && !/session|\b31\b/i.test(JSON.stringify(getGist()) + JSON.stringify(s)), JSON.stringify(getGist()));
+  check("A4 Gist written (weekly_usage 63.4, reset Monday 00:00) + 5-hour session 31 in its own fields; weekly untouched by it", getGist().weekly_usage === 63.4 && getGist().used === 63.4 && getGist().dow === 1 && getGist().session_usage === 31 && typeof getGist().session_at === "number", JSON.stringify(getGist()));
   const BUD = require(path.join(SRC, "budget.js"));
   check("A5 toolbar badge = today's remaining for 63.4% (same maths as the gauge)", (await E.sw.evaluate(() => chrome.action.getBadgeText({}))) === BUD.plan(63.4, { dow: 1, hh: 0, mm: 0 }, Date.now()).text, await E.sw.evaluate(() => chrome.action.getBadgeText({})));
   check("A6 no tab was opened or navigated by any of this", claudePages(E.ctx).length === 0);
@@ -150,12 +150,9 @@ const claudePages = ctx => ctx.pages().filter(p => /claude\.ai/.test(p.url()));
   check("H3 switching to a claude.ai tab triggers a capture (throttled to once per 15 s)", (await E.n()) > nH3, `${nH3} -> ${await E.n()}`);
   const nH4 = await E.n(); await other.bringToFront(); await sleep(300); await tab.bringToFront(); await sleep(1500);
   check("H4 flipping back within 15 s does not hammer the API", (await E.n()) === nH4, `${nH4} -> ${await E.n()}`);
-  // timer
-  await E.sw.evaluate(() => chrome.storage.local.set({ refreshMin: 1 })); await sleep(800);
-  const al = await E.sw.evaluate(() => chrome.alarms.get("cup-auto")); const nT = await E.n();
-  await E.sw.evaluate(() => chrome.alarms.create("cup-auto", { when: Date.now() + 800, periodInMinutes: 1 })); await sleep(3500);
-  const au = (await E.store("auto")).auto;
-  check("H5 the 1-minute timer exists and each tick performs a real capture (no tab reload)", al && al.periodInMinutes === 1 && (await E.n()) > nT && au.lastTick && au.lastTick.action === "capture" && au.lastTick.ok === true && au.lastTick.via === "api", JSON.stringify({ al, au }));
+  // no timer (2.0.0): with nothing done for a while, the API is not called again
+  const nT = await E.n(); await other.bringToFront(); await sleep(5000);
+  check("H5 no background timer: idle for 5 s on another tab -> no capture", (await E.n()) === nT, `${nT} -> ${await E.n()}`);
   await E.ctx.close();
 
   console.log(failed ? `\n${failed} FAILED` : "\nall capture cases passed"); process.exit(failed ? 1 : 0);

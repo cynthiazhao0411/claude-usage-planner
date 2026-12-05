@@ -4,12 +4,14 @@
 //   weekly_usage  weekly % used (the explicit field)        used  same number, kept as a legacy mirror so older planner copies still read it
 //   dow/hh/mm     weekly reset (0 = Sunday, local time)     weekly_reset  the reset text shown on the page (informational)
 //   ts            time of the last change (newest wins)
-// Existing fields are preserved. Only a clearly validated weekly reading is ever written; nothing about a session is written
-// (any stray *session* key an older file might contain is dropped).
+//   session_usage 5-hour session % used (2.0.0)              session_reset  ISO time the 5-hour window resets (null = unknown)
+//   session_at    when that session number was read
+// Existing fields are preserved. Only a clearly validated weekly reading is ever written; the session rides along with it and is
+// left untouched when a reading carries none.
 (function (root) {
   const GDESC = "claude-usage-planner-sync", GFILE = "usage.json";
 
-  async function pushWeekly(fetchFn, token, gistId, used, now, reset) {
+  async function pushWeekly(fetchFn, token, gistId, used, now, reset, session) {
     if (!token) throw new Error("no-token");
     if (typeof used !== "number" || !isFinite(used) || used < 0 || used > 100) throw new Error("bad-value");
     used = Math.round(used * 100) / 100;
@@ -36,7 +38,12 @@
     const next = { dow: 1, hh: 0, mm: 0, ...(cur || {}), weekly_usage: used, used, ts: now };
     if (reset && reset.text) next.weekly_reset = reset.text;
     if (reset && reset.at) { next.dow = reset.at.dow; next.hh = reset.at.hh; next.mm = reset.at.mm; }   // only an absolute, parsed reset overrides
-    for (const k of Object.keys(next)) if (/session/i.test(k)) delete next[k];
+    for (const k of Object.keys(next)) if (/session/i.test(k) && !/^session_(usage|reset|at)$/.test(k)) delete next[k];   // stray keys from old files
+    if (session && typeof session.used === "number" && isFinite(session.used)) {
+      next.session_usage = Math.min(100, Math.max(0, Math.round(session.used * 10) / 10));
+      next.session_reset = session.resetIso || null;
+      next.session_at = now;
+    }
     const body = JSON.stringify({ files: { [GFILE]: { content: JSON.stringify(next) } } });
     if (id) { const r = await gh("/gists/" + id, { method: "PATCH", body }); if (!r.ok) fail(r); }
     else {

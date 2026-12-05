@@ -3,8 +3,8 @@
 //   GET https://claude.ai/api/organizations            -> [{ uuid, capabilities, ... }]   (the account's organisation id; cached by the caller)
 //   GET https://claude.ai/api/organizations/{id}/usage -> { five_hour: {utilization, resets_at}, seven_day: {utilization, resets_at}, ... }
 // This is the same data the Settings -> Usage page draws, but it is an UNDOCUMENTED endpoint: if claude.ai changes it, fetchUsage() throws / returns
-// ok:false and the caller falls back to reading the usage page (parse.js). Only seven_day is ever used: five_hour (the session) is dropped here, so it can
-// never reach storage, the Gist or the popup.
+// ok:false and the caller falls back to reading the usage page (parse.js). seven_day drives the weekly planner; five_hour (the 5-hour session) is carried
+// alongside as reading.session = { used, resetIso } (2.0.0) and is shown separately -- it never changes the weekly number or the daily budget.
 // Pure functions (fetch is passed in), so the same file runs in the service worker, inside a claude.ai tab, and in Node tests.
 (function (root) {
   const BASE = "https://claude.ai";
@@ -28,6 +28,14 @@
   }
   const resetLabel = r => r ? `Resets ${EN_DAYS[r.dow]} ${r.hh % 12 || 12}:${String(r.mm).padStart(2, "0")} ${r.hh < 12 ? "AM" : "PM"}` : "";
 
+  // five_hour -> { used (one decimal, 0-100), resetIso } or null when absent / nonsense. Never fails the weekly reading.
+  function toSession(json) {
+    const s = json && json.five_hour;
+    if (!s || !num(s.utilization) || s.utilization < 0 || s.utilization > 1000) return null;
+    const t = typeof s.resets_at === "string" ? Date.parse(s.resets_at) : NaN;
+    return { used: Math.min(100, Math.round(s.utilization * 10) / 10), resetIso: isFinite(t) ? new Date(t).toISOString() : null };
+  }
+
   // API JSON -> the same reading object parse.js produces ({ ok, period:"week", used, reset, resetAt, ... }).
   function toReading(json) {
     const w = json && json.seven_day;
@@ -35,7 +43,7 @@
     if (w.utilization < 0 || w.utilization > 1000) return { ok: false, reason: "接口返回的每周数字不合理：" + w.utilization, candidates: [], meters: 0, source: "api" };
     const used = Math.min(100, Math.round(w.utilization * 10) / 10);      // one decimal; the planner caps at 100
     const resetAt = resetFromIso(w.resets_at);
-    return { ok: true, period: "week", used, label: "seven_day (api)", reset: resetLabel(resetAt), resetAt, resetIso: w.resets_at || null, candidates: [], meters: 1, source: "api" };
+    return { ok: true, period: "week", used, label: "seven_day (api)", reset: resetLabel(resetAt), resetAt, resetIso: w.resets_at || null, session: toSession(json), candidates: [], meters: 1, source: "api" };
   }
 
   // Throws Error("http-401" | "http-403" | "http-5xx" | "not-json" | "no-org" | network error). Returns { reading, orgId }.
@@ -55,6 +63,6 @@
     return { reading: toReading(json), orgId };
   }
 
-  root.CUP_usageApi = { pickOrg, toReading, resetFromIso, fetchUsage };
+  root.CUP_usageApi = { pickOrg, toReading, toSession, resetFromIso, fetchUsage };
   if (typeof module !== "undefined") module.exports = root.CUP_usageApi;
 })(typeof self !== "undefined" ? self : globalThis);

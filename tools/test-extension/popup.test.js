@@ -46,7 +46,7 @@ const BUD = require(path.join(SRC, "budget.js"));
   let pp = await E.popup();
   const body = await pp.locator("body").innerText();   // default view: 设置与同步 and Advanced Diagnostics are closed
   let a = await wk(pp), b = await sy(pp);
-  check("P1 no token: Weekly still shows the real 65% + 读取成功 (token does not affect Weekly)", /Weekly Usage\s*65%/.test(a) && /读取成功/.test(a) && /Reset Time\s*Monday, 12:00 AM$/.test(a.replace(/ 读取成功.*$/, "")) && !/还没读到数据/.test(await pp.locator("body").innerText()), a);
+  check("P1 no token: Weekly still shows the real 65% + 读取成功 (token does not affect Weekly)", /Weekly Usage\s*65%/.test(a) && /读取成功/.test(a) && /Reset Time\s*Monday, 12:00 AM$/.test(a.replace(/ 读取成功.*$/, "").replace(/\s*5-Hour Session.*$/, "")) && !/还没读到数据/.test(await pp.locator("body").innerText()), a);
   const bb = async id => (await pp.locator(id).boundingBox());
   const lab = await pp.locator("#wk .row:nth-child(2) .k").boundingBox(), val = await pp.locator("#rst").boundingBox();
   check("P1b Reset Time label and its value are on the same line; value is only 'Monday, 12:00 AM' (no 'Resets', no Chinese repeat)", Math.abs(lab.y - val.y) < 4 && (await pp.locator("#rst").innerText()) === "Monday, 12:00 AM" && !/Resets|周一/.test(a), `${lab.y} vs ${val.y}`);
@@ -63,9 +63,9 @@ const BUD = require(path.join(SRC, "budget.js"));
   check("P6 usage tab closed: 页面未就绪 + last reading shown as 上次读数 (not a live 读取成功)", /65%/.test(a) && /页面未就绪/.test(a) && /显示上次读数/.test(a) && !/读取成功 ·/.test(a), a);
 
   // ---- P7: token save / change
-  await pp.fill("#tok", "ghp_FAKE_TOKEN_ONE"); await pp.fill("#rm", "7"); await pp.click("#save"); await sleep(600);
+  await pp.fill("#tok", "ghp_FAKE_TOKEN_ONE"); await pp.click("#save"); await sleep(600);
   s = await E.store(["token", "refreshMin"]);
-  check("P7 token saved and refresh interval saved (7), input cleared, placeholder says 已保存", s.token === "ghp_FAKE_TOKEN_ONE" && s.refreshMin === 7 && (await pp.inputValue("#tok")) === "" && /已保存/.test(await pp.getAttribute("#tok", "placeholder")));
+  check("P7 token saved (no timer setting any more), input cleared, placeholder says 已保存", s.token === "ghp_FAKE_TOKEN_ONE" && s.refreshMin === undefined && (await pp.locator("#rm").count()) === 0 && (await pp.inputValue("#tok")) === "" && /已保存/.test(await pp.getAttribute("#tok", "placeholder")));
   await pp.fill("#tok", "ghp_FAKE_TOKEN_TWO"); await pp.click("#save"); await sleep(600);
   check("P8 token can be changed", (await E.store("token")).token === "ghp_FAKE_TOKEN_TWO");
   await pp.evaluate(() => { document.getElementById("set").open = true; document.getElementById("adv").open = true; });

@@ -1,12 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Claude 用量同步",
-  "version": "1.7.0",
-  "description": "读取你登录的 claude.ai 的每周（Weekly）用量百分比（任何页面点图标即抓取，无需停在用量页），写入你自己的 GitHub 私密 Gist，供“Claude 用量规划器”同步。",
+  "version": "2.0.0",
+  "description": "读取你登录的 claude.ai 的每周（Weekly）用量百分比和 5 小时用量（只在你打开 claude.ai、Claude 回复结束或点图标时读取，不做后台定时抓取），写入你自己的 GitHub 私密 Gist，供“Claude 用量规划器”同步。",
   "permissions": [
     "storage",
     "scripting",
-    "alarms",
     "webRequest"
   ],
   "host_permissions": [

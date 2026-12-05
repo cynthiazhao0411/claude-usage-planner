@@ -14,6 +14,8 @@ h1{font-size:19px;margin:0}
 #cm,#cp{min-width:46px}
 .sub,.legend{color:var(--mute);font-size:13px}
 .bonus{color:var(--ok);font-weight:700;font-size:14px}
+.sess{font-size:13px;font-weight:600;margin-top:6px}.sess.stale{color:var(--mute);font-weight:400}
+html[data-mode="mini"] .sess,html[data-mode="medium"] .sess{font-size:12px}
 html[data-mode="mini"] .bonus,html[data-mode="medium"] .bonus{font-size:12px;margin-top:6px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin:12px 0}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}

@@ -91,10 +91,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check("Manual +1 -> Gist weekly_usage=31 & used=31, weekly_reset kept", g.weekly_usage === 31 && g.used === 31 && g.weekly_reset === "Resets Monday 12:00 AM", JSON.stringify(g));
   check("Same Gist PATCHed (no second Gist created)", calls.includes("PATCH /gists/g123") && !calls.some(c => c.startsWith("POST")), calls.join(" | "));
 
-  // 9. no Current Session anywhere in the planner
-  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8") + fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
-  check("No 'session' / 会话 in planner index.html + app.js", !/session|会话/i.test(html));
-  check("Planner page text shows no session", !/session|会话/i.test(await page.locator("body").innerText()));
+  // 9. 5-hour session (2.0.0): hidden while the Gist has none; shown on its own line once the extension writes it; the weekly number is untouched;
+  //    a planner push carries the session fields along instead of erasing them
+  check("No 5-hour line while the Gist has no session", await page.locator("#sess").isHidden());
+  const rs = new Date(Date.now() + 2 * 3600e3).toISOString();
+  setGist({ weekly_usage: 31, used: 31, dow: 1, hh: 0, mm: 0, ts: Date.now() + 80, session_usage: 42.5, session_reset: rs, session_at: Date.now() + 80 });
+  await focus(); await sleep(500);
+  const sl = await page.locator("#sess").innerText();
+  check("5-hour line shows 已用 42.5% + reset time; weekly still 31%", /5 小时窗口：已用 42\.5%.*重置/.test(sl) && (await txt()) === "本周已用 31%", sl + " / " + await txt());
+  await page.click('button[data-d="1"]'); await sleep(1800);
+  const g2 = getGist();
+  check("Planner push keeps session_usage / session_reset in the Gist", g2.weekly_usage === 32 && g2.session_usage === 42.5 && g2.session_reset === rs, JSON.stringify(g2));
+  setGist({ ...getGist(), ts: Date.now() + 90, session_usage: 80, session_reset: new Date(Date.now() - 60e3).toISOString(), session_at: Date.now() + 90 });
+  await focus(); await sleep(500);
+  check("Past reset time -> line says 已重置 instead of an old %", /已重置/.test(await page.locator("#sess").innerText()) && !/80%/.test(await page.locator("#sess").innerText()));
 
   // 10. planning data still there after all this
   ls = await LS();

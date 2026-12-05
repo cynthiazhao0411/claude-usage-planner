@@ -14,6 +14,7 @@
     <div class="gc"><div class="t" id="gt">今天还能用</div><div class="n" id="left">—</div><div class="w" id="wkused"></div></div>
   </div>
   <div class="center"><span class="pill" id="pill" hidden></span></div>
+  <p class="center sess" id="sess" hidden></p>
   <p class="bonus center" id="bonus" hidden></p>
   <p class="center" id="msg"></p>
   <div class="center"><button class="ghost" id="advice">转移建议</button></div>
@@ -33,6 +34,7 @@
   <div id="wk" class="box warn">
     <div class="row"><span class="k">Weekly Usage</span><span id="wkv" class="big">—</span></div>
     <div class="row"><span class="k">Reset Time</span><span id="rst">—</span></div>
+    <div class="row"><span class="k">5-Hour Session</span><span id="ssv">—</span></div>
     <div id="wknote" class="note">读取中…</div>
   </div>
   <div id="sy" class="box warn">
@@ -42,9 +44,7 @@
   <button id="reinj" hidden>在已打开的 claude.ai 标签页重新注入</button>
   <label for="tok">GitHub Token (gist)</label>
   <input id="tok" type="password" autocomplete="off" placeholder="粘贴令牌">
-  <label for="rm">后台定时抓取（分钟，0 = 关闭）</label>
-  <input id="rm" type="number" min="0" max="60" step="1">
-  <small>另外，Claude 回复完、切到 claude.ai 标签页、打开本窗口时都会立刻抓取。</small>
+  <small>只在你操作时读取：打开本窗口、点刷新、切到或打开 claude.ai 标签页、Claude 回复结束。没有后台定时抓取。</small>
   <p><button id="save">保存</button> <small id="saved"></small></p>
   <details id="adv"><summary>Advanced Diagnostics</summary>
     <div id="sec1" class="sec"></div>

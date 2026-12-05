@@ -52,12 +52,14 @@ async function onReading(m) {
   }
   const info = { used: m.used, label: m.label, reset: m.reset, resetAt: m.resetAt, candidates: m.candidates };
   await set({ weekly: { used: m.used, label: m.label, reset: m.reset, resetAt: m.resetAt, at, via: m.source === "api" ? "api" : "page" }, readFail: null });   // last good Weekly reading; independent of token / Gist outcome
+  if (m.session) await set({ session: { used: m.session.used, resetIso: m.session.resetIso, at } });   // 5-hour session (API only); shown beside the weekly plan, never mixed into it
   await recordHistory(m).catch(() => {});   // weekly history for the popup's real daily columns (never blocks the Gist write)
   // Reset part of the signature is only the ABSOLUTE parsed reset; relative texts ("in 3 days") change every hour and must not trigger writes.
   const rs = m.resetAt ? m.resetAt.dow + "-" + m.resetAt.hh + ":" + m.resetAt.mm : "";
-  const sig = m.used + "|" + rs;
-  const [lastUsed, lastReset] = String(lastSent == null ? "" : lastSent).split("|");
-  const unchanged = lastUsed === String(m.used) && (!rs || lastReset === rs);
+  const ss = m.session ? String(m.session.used) + "@" + (m.session.resetIso || "") : "";
+  const sig = m.used + "|" + rs + "|" + ss;
+  const [lastUsed, lastReset, lastSess] = String(lastSent == null ? "" : lastSent).split("|");
+  const unchanged = lastUsed === String(m.used) && (!rs || lastReset === rs) && (!ss || lastSess === ss);
   if (!token) { await set({ status: { ok: false, at, msg: "还没填 GitHub 令牌", ...info } }); await gistState("no-token", "页面读取成功，但还没填 GitHub 令牌，未写入 Gist"); badge("!", "#b91c1c"); return; }
   if (unchanged) {  // unchanged: just refresh the "last seen" time
     await set({ status: { ok: true, at, msg: "已同步（数字没变）", ...info } });
@@ -67,8 +69,8 @@ async function onReading(m) {
     return;
   }
   try {
-    const id = await CUP_gist.pushWeekly(fetch, token, gistId, m.used, Date.now(), { text: m.reset, at: m.resetAt });
-    await set({ gistId: id, lastSent: rs || lastReset == null ? sig : m.used + "|" + lastReset, status: { ok: true, at, msg: "已写入 Gist", ...info } });
+    const id = await CUP_gist.pushWeekly(fetch, token, gistId, m.used, Date.now(), { text: m.reset, at: m.resetAt }, m.session || null);
+    await set({ gistId: id, lastSent: m.used + "|" + (rs || lastReset || "") + "|" + (ss || lastSess || ""), status: { ok: true, at, msg: "已写入 Gist", ...info } });
     await set({ lastWriteAt: Date.now() });
     await gistState("ok", "已写入 Gist " + String(id).slice(0, 7) + "…");
     await dailyBadge(m);
@@ -93,13 +95,15 @@ async function injectAll() {
   }
   return res;
 }
-chrome.runtime.onInstalled.addListener(async d => {
+// 2.0.0: no background schedule. Data is read only on a user action: install, opening the popup / refresh button, switching to or loading a
+// claude.ai tab, or a Claude reply finishing. Browser start only re-injects the page script; it does not read anything.
+chrome.runtime.onInstalled.addListener(async () => {
   injectAll();
-  // 1.7.0: capture no longer needs a usage page or a page reload, so the old 3-minute default is replaced by 1 minute (once).
-  try { const v = await get(["refreshMin", "migrated170"]); if (!v.migrated170) { await set({ migrated170: true, ...(v.refreshMin === 3 || v.refreshMin == null ? { refreshMin: 1 } : {}) }); } } catch (e) { /* ignore */ }
-  ensureAlarm().catch(() => {}); captureNow({ why: "install" }).catch(() => {});
+  try { if (chrome.alarms) await chrome.alarms.clearAll(); } catch (e) { /* 1.x left an alarm behind; the permission is gone in 2.0.0 */ }
+  try { await chrome.storage.local.remove(["refreshMin", "migrated170", "auto"]); } catch (e) { /* ignore */ }
+  captureNow({ why: "install" }).catch(() => {});
 });
-chrome.runtime.onStartup.addListener(() => { injectAll(); ensureAlarm().catch(() => {}); captureNow({ why: "startup" }).catch(() => {}); });
+chrome.runtime.onStartup.addListener(() => { injectAll(); });
 
 // Remember the last snapshot per tab (tabScans) and the last "interesting" one (diag). A scan of an ordinary page (/new, /chat/...) must NOT
 // overwrite a usage-page snapshot that came from a DIFFERENT tab; it may overwrite it only when the same tab has left the usage page.
@@ -182,7 +186,7 @@ async function viaApi(tabs) {
   return { reading: res.reading };
 }
 
-// opts.manual = refresh button (may open a background usage tab); opts.reload = may reload / click refresh on an open usage tab (button + timer only).
+// opts.manual = refresh button (may open a background usage tab, and may reload / click refresh on an open usage tab).
 // Anything else (popup opened, tab switched) only asks an open usage tab to re-read what it already shows, so no page is ever disturbed by it.
 async function viaPage(tabs, opts) {
   const usage = tabs.find(isUsageTab), manual = !!opts.manual, reload = manual || !!opts.reload;
@@ -206,7 +210,7 @@ function captureNow(opts) {
     if (a.reading && a.reading.ok) { await enqueue(() => onReading(a.reading)); out = { ok: true, via: "api", used: a.reading.used }; }
     else {
       const apiMsg = a.reading ? a.reading.reason : apiErr(a.err);
-      const p = await viaPage(tabs, { manual, reload: why === "alarm" });
+      const p = await viaPage(tabs, { manual, reload: false });
       if (p && p.ok) out = { ok: true, via: "page", used: p.used };    // onReading() was already called by the scan message
       else out = { ok: false, via: "", error: apiMsg + (p && p.reason ? "；页面：" + p.reason : "") };
     }
@@ -227,32 +231,7 @@ if (chrome.webRequest && chrome.webRequest.onCompleted) chrome.webRequest.onComp
   clearTimeout(doneTimer); doneTimer = setTimeout(() => captureNow({ why: "reply" }).catch(() => {}), 3000);
 }, { urls: ["https://claude.ai/api/*completion*"] });
 
-// ---- Background schedule (preparation for automation; 1.3.1 only SCHEDULES and RECORDS, it does not open or refresh any tab yet).
-// One named alarm, period = the existing "auto refresh interval" setting (0 = none). chrome.alarms wakes the service worker, survives it being stopped,
-// but is not guaranteed to survive a browser restart -> ensureAlarm() is idempotent and runs on install, on browser start, on every worker start and when the setting changes.
-const ALARM = "cup-auto";
-async function ensureAlarm() {
-  if (!chrome.alarms) return;
-  const { refreshMin } = await chrome.storage.local.get({ refreshMin: 1 });
-  const min = Math.max(0, Math.min(60, Math.round(Number(refreshMin)) || 0));
-  const cur = await chrome.alarms.get(ALARM);
-  if (!min) { if (cur) await chrome.alarms.clear(ALARM); await set({ auto: { ...((await get("auto")).auto || {}), periodMin: 0, scheduledAt: null } }); return; }
-  if (!cur || cur.periodInMinutes !== min) { await chrome.alarms.create(ALARM, { delayInMinutes: min, periodInMinutes: min }); await set({ auto: { ...((await get("auto")).auto || {}), periodMin: min, scheduledAt: Date.now() } }); }
-}
-let tickQueue = Promise.resolve();
-if (chrome.alarms) chrome.alarms.onAlarm.addListener(a => {
-  if (a.name !== ALARM) return;
-  tickQueue = tickQueue.then(async () => {
-    let tabs = []; try { tabs = await chrome.tabs.query({ url: "https://claude.ai/*" }); } catch (e) { /* ignore */ }
-    const usage = tabs.filter(isUsageTab).length;
-    const r = await captureNow({ why: "alarm" }).catch(e => ({ ok: false, error: String(e && e.message || e) }));
-    const prev = (await get("auto")).auto || {};
-    await set({ auto: { ...prev, ticks: (prev.ticks || 0) + 1, lastTickAt: Date.now(), lastTick: { claudeTabs: tabs.length, usageTabs: usage, action: "capture", ok: !!r.ok, via: r.via || "", error: r.error || "" } } });
-  }).catch(() => {});
-});
-ensureAlarm().catch(() => {});   // every service-worker start
 // If the token changes, forget the cached gist and force a rewrite on the next reading.
 chrome.storage.onChanged.addListener((ch, area) => {
   if (area === "local" && ch.token) chrome.storage.local.remove(["gistId", "lastSent"]);
-  if (area === "local" && ch.refreshMin) ensureAlarm().catch(() => {});
 });

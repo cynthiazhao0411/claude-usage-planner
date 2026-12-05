@@ -16,6 +16,7 @@ button.icon.spin svg{animation:rot .8s linear infinite}
 .legend,.note{color:var(--mute);font-size:12px}
 .bonus{color:var(--ok);font-weight:700;font-size:12px}
 #msg{font-size:12px}
+.sess{font-size:12px;font-weight:600}.sess.stale{color:var(--mute);font-weight:400}
 .status{font-size:12px;color:var(--mute);margin:10px 0 0}
 .status i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--mute)}
 .status.ok i{background:var(--ok)}.status.warn i{background:var(--warn)}.status.bad i{background:var(--bad)}
