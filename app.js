@@ -181,12 +181,12 @@ $("cm").onclick = () => custom(-1);
 $("cp").onclick = () => custom(1);
 $("cv").onkeydown = e => { if (e.key === "Enter") custom(1); };
 
-// ---- Three-in-one card: Claude (from the planner itself) + ChatGPT + Gemini (typed in by hand until they get their own reader).
+// ---- Three-in-one card: Claude work account (from the planner itself) + Claude personal account + ChatGPT (both typed in by hand until they get their own reader).
 // Every number is "% used"; the big number is what is LEFT this week. Nothing here changes the Claude plan above.
 const AIS = [
-  { k: "claude", name: "Claude", url: "https://claude.ai/new" },
+  { k: "claude", name: "Claude 公司", url: "https://claude.ai/new" },
+  { k: "claudep", name: "Claude 个人", url: "https://claude.ai/new" },
   { k: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/" },
-  { k: "gemini", name: "Gemini", url: "https://gemini.google.com/app" },
 ];
 const num = v => v === null || v === undefined || v === "" || !isFinite(parseFloat(v)) ? null : Math.max(0, Math.min(100, parseFloat(v)));
 const escH = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -308,7 +308,7 @@ const hhmm = () => new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", min
 const syncErr = e => "同步失败：" + (/^40[13]$/.test(e.message) ? "令牌无效或没有 gist 权限" : "网络或令牌有问题");
 // Gist format: weekly_usage is the explicit weekly field; `used` is a legacy mirror (older planner copies / older extension versions read it).
 // weekly_reset is the reset text the extension saw on the usage page (informational; dow/hh/mm are what the planner uses).
-// ai / ai_at: the ChatGPT and Gemini numbers typed into the three-in-one card (newest ai_at wins; independent of ts).
+// ai / ai_at: the Claude-personal and ChatGPT numbers typed into the three-in-one card (newest ai_at wins; independent of ts).
 // session_usage / session_reset / session_at: the 5-hour session written by the extension (1.8.0); the planner only carries them along so a push never erases them.
 const payload = () => JSON.stringify({ weekly_usage: S.used, used: S.used, dow: S.dow, hh: S.hh, mm: S.mm, ts: S.ts, ...(S.wreset ? { weekly_reset: S.wreset } : {}),
   ...(S.sess ? { session_usage: S.sess.used, session_reset: S.sess.reset, session_at: S.sess.at } : {}),

@@ -108,7 +108,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // 9b. three-in-one card: three tiles with links; ChatGPT numbers typed in are saved, shown and carried into the Gist without touching the weekly plan
   const links = await page.$$eval("#trioGrid .ai a", as => as.map(x => x.href));
-  check("Three-in-one: Claude / ChatGPT / Gemini tiles each link to their site", links.length === 3 && /claude\.ai/.test(links[0]) && /chatgpt\.com/.test(links[1]) && /gemini\.google\.com/.test(links[2]), links.join(" "));
+  const names = await page.$$eval("#trioGrid .ai .nm", ns => ns.map(x => x.textContent));
+  check("Three-in-one: Claude 公司 / Claude 个人 / ChatGPT, each linking to its site; no Gemini", links.length === 3 && /claude\.ai/.test(links[0]) && /claude\.ai/.test(links[1]) && /chatgpt\.com/.test(links[2]) && /Claude 公司/.test(names[0]) && /Claude 个人/.test(names[1]) && !names.some(n => /Gemini/.test(n)), names.join(" | ") + " " + links.join(" "));
   const wk0 = await txt();
   await page.click('[data-edit="chatgpt"]'); await page.fill("#ai5", "92"); await page.fill("#aiw", "40"); await page.click("#aiSave"); await sleep(1800);
   const tile = await page.locator('#trioGrid .ai[data-k="chatgpt"]').innerText();
