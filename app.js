@@ -103,6 +103,7 @@ function render() {
   $("pill").style.background = COLORS[lv];
   $("pill").title = `每天计划 ${c.daily}%，到今天累计 ${c.cum}%`;  // hover tooltip
   drawSession();
+  drawTrio();
 
   // Projection: when would the quota run out if the average rate so far continued?
   const elapsed = c.now - c.ws;
@@ -180,6 +181,69 @@ $("cm").onclick = () => custom(-1);
 $("cp").onclick = () => custom(1);
 $("cv").onkeydown = e => { if (e.key === "Enter") custom(1); };
 
+// ---- Three-in-one card: Claude (from the planner itself) + ChatGPT + Gemini (typed in by hand until they get their own reader).
+// Every number is "% used"; the big number is what is LEFT this week. Nothing here changes the Claude plan above.
+const AIS = [
+  { k: "claude", name: "Claude", url: "https://claude.ai/new" },
+  { k: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/" },
+  { k: "gemini", name: "Gemini", url: "https://gemini.google.com/app" },
+];
+const num = v => v === null || v === undefined || v === "" || !isFinite(parseFloat(v)) ? null : Math.max(0, Math.min(100, parseFloat(v)));
+const escH = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const hm = x => new Date(x).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+function aiData(k) {
+  if (k === "claude") {
+    const s = S.sess, t = s && s.reset ? Date.parse(s.reset) : NaN, fresh = s && !(isFinite(t) && t <= Date.now());
+    return { wk: S.used, s5: fresh ? s.used : null, r5: s ? (fresh ? (isFinite(t) ? hm(t) + " 重置" : "") : "已重置") : "",
+      rw: `${new Date(2024, 0, 7 + (S.dow || 7)).toLocaleDateString("zh-CN", { weekday: "short" })} ${String(S.hh).padStart(2, "0")}:${String(S.mm).padStart(2, "0")} 重置`, auto: true };
+  }
+  const a = (S.ai && S.ai[k]) || {};
+  return { wk: num(a.wk), s5: num(a.s5), r5: a.r5 ? a.r5 + " 重置" : "", rw: a.rw ? a.rw + " 重置" : "", at: a.at || 0 };
+}
+function aiLevel(d) {
+  const xs = [d.wk, d.s5].filter(x => x !== null);
+  if (!xs.length) return { cls: "", txt: "未填", color: "var(--mute)" };
+  const m = Math.max(...xs);
+  return m >= 100 ? { txt: "已用完", color: "var(--bad)" } : m >= 80 ? { txt: "快用完", color: "var(--warn)" } : { txt: "可用", color: "var(--ok)" };
+}
+const meter = (u, color) => u === null ? "" : `<div class="mini"><i style="width:${u}%;background:${color}"></i></div>`;
+function drawTrio() {
+  const g = $("trioGrid"); if (!g) return;
+  g.innerHTML = AIS.map(a => {
+    const d = aiData(a.k), lv = aiLevel(d);
+    const big = d.wk !== null ? `${fmt(100 - d.wk)}%` : d.s5 !== null ? `${fmt(100 - d.s5)}%` : "—";
+    const bigT = d.wk !== null ? "本周剩余" : d.s5 !== null ? "5 小时剩余" : "还没填数字";
+    const when = d.auto ? "随规划器更新" : d.at ? "更新于 " + new Date(d.at).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+    return `<div class="ai" data-k="${a.k}">
+      <div class="nm"><span class="dot" style="background:${lv.color}"></span>${a.name}<span class="st" style="color:${lv.color}">${lv.txt}</span></div>
+      <div class="ln">${bigT}</div><div class="big">${big}</div>
+      <div class="ln">5 小时：${d.s5 !== null ? "已用 " + fmt(d.s5) + "%" : "—"}${d.r5 ? " · " + escH(d.r5) : ""}</div>${meter(d.s5, lv.color)}
+      <div class="ln">本周：${d.wk !== null ? "已用 " + fmt(d.wk) + "%" : "—"}${d.rw ? " · " + escH(d.rw) : ""}</div>${meter(d.wk, lv.color)}
+      ${when ? `<div class="ln">${when}</div>` : ""}
+      <div class="acts"><a href="${a.url}" target="_blank" rel="noopener">打开</a>${d.auto ? "" : `<button type="button" data-edit="${a.k}">改数字</button>`}</div>
+    </div>`;
+  }).join("");
+}
+let aiK = "";
+function openAiEdit(k) {
+  aiK = k; const a = (S.ai && S.ai[k]) || {};
+  $("aiEditT").textContent = (AIS.find(x => x.k === k) || {}).name + " 用量";
+  $("ai5").value = a.s5 ?? ""; $("ai5r").value = a.r5 || ""; $("aiw").value = a.wk ?? ""; $("aiwr").value = a.rw || "";
+  $("aiEdit").hidden = false; $("ai5").focus();
+}
+function saveAi(clear) {
+  if (!aiK) return;
+  S.ai = { ...(S.ai || {}) };
+  S.ai[aiK] = clear ? {} : { s5: num($("ai5").value), r5: $("ai5r").value.trim().slice(0, 30), wk: num($("aiw").value), rw: $("aiwr").value.trim().slice(0, 30), at: Date.now() };
+  S.aiAt = Date.now(); save(); drawTrio(); push();
+  $("aiEdit").hidden = true; aiK = "";
+}
+$("trioGrid").addEventListener("click", e => { const b = e.target.closest("[data-edit]"); if (b) openAiEdit(b.dataset.edit); });
+$("aiSave").onclick = () => saveAi(false);
+$("aiClear").onclick = () => saveAi(true);
+$("aiCancel").onclick = () => { $("aiEdit").hidden = true; aiK = ""; };
+$("aiEdit").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.tagName === "INPUT") saveAi(false); });
+
 // Settings
 function fillDays() {
   const sel = $("dow"); sel.innerHTML = "";
@@ -244,9 +308,15 @@ const hhmm = () => new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", min
 const syncErr = e => "同步失败：" + (/^40[13]$/.test(e.message) ? "令牌无效或没有 gist 权限" : "网络或令牌有问题");
 // Gist format: weekly_usage is the explicit weekly field; `used` is a legacy mirror (older planner copies / older extension versions read it).
 // weekly_reset is the reset text the extension saw on the usage page (informational; dow/hh/mm are what the planner uses).
+// ai / ai_at: the ChatGPT and Gemini numbers typed into the three-in-one card (newest ai_at wins; independent of ts).
 // session_usage / session_reset / session_at: the 5-hour session written by the extension (1.8.0); the planner only carries them along so a push never erases them.
 const payload = () => JSON.stringify({ weekly_usage: S.used, used: S.used, dow: S.dow, hh: S.hh, mm: S.mm, ts: S.ts, ...(S.wreset ? { weekly_reset: S.wreset } : {}),
-  ...(S.sess ? { session_usage: S.sess.used, session_reset: S.sess.reset, session_at: S.sess.at } : {}) });
+  ...(S.sess ? { session_usage: S.sess.used, session_reset: S.sess.reset, session_at: S.sess.at } : {}),
+  ...(S.ai ? { ai: S.ai, ai_at: S.aiAt || 0 } : {}) });
+function readAi(d) {
+  if (!d || !d.ai || typeof d.ai !== "object" || !(+d.ai_at > (S.aiAt || 0))) return false;
+  S.ai = d.ai; S.aiAt = +d.ai_at; return true;
+}
 // 5-hour session from the Gist -> S.sess, newest reading wins. Shown on its own line; never touches the weekly plan.
 function readSession(d) {
   const u = d && parseFloat(d.session_usage), at = d && +d.session_at || 0;
@@ -292,6 +362,7 @@ async function pull() {
     const f = (await r.json()).files[GFILE];
     const d = f && JSON.parse(f.content);
     if (readSession(d)) { drawSession(); save(); }
+    if (readAi(d)) { drawTrio(); save(); }
     if (d && d.ts > (S.ts || 0) && isFinite(readWeekly(d))) {   // a Gist without any weekly number is ignored, never read as 0
       S.used = clamp(readWeekly(d)); S.wreset = typeof d.weekly_reset === "string" ? d.weekly_reset : ""; S.dow = +d.dow || 0; S.hh = +d.hh || 0; S.mm = +d.mm || 0; S.ts = d.ts;
       $("hh").value = S.hh; $("mm").value = S.mm; $("dow").value = S.dow;

@@ -30,6 +30,22 @@ d.dataset.mode=m;d.dataset.phone=phone?"1":"0";return m;};cupMode();
   </header>
   <p class="sub full" id="head"></p>
 
+  <section class="card full" id="trio">
+    <div class="row between"><b>三合一</b><span class="legend">点“打开”直接去对应网站</span></div>
+    <div class="trio" id="trioGrid"></div>
+    <div class="aiedit" id="aiEdit" hidden>
+      <b id="aiEditT"></b>
+      <div class="aigrid">
+        <label for="ai5">5 小时已用 (%)</label><input id="ai5" type="number" min="0" max="100" step="1" inputmode="decimal" placeholder="不填">
+        <label for="ai5r">5 小时重置</label><input id="ai5r" type="text" placeholder="如 21:30">
+        <label for="aiw">本周已用 (%)</label><input id="aiw" type="number" min="0" max="100" step="1" inputmode="decimal" placeholder="不填">
+        <label for="aiwr">每周重置</label><input id="aiwr" type="text" placeholder="如 周一 09:00">
+      </div>
+      <p class="legend">数字照着该网站 设置 → 用量 页面填；没有的项留空。</p>
+      <div class="row"><button id="aiSave">保存</button><button class="ghost" id="aiClear">清空</button><button class="ghost" id="aiCancel">取消</button></div>
+    </div>
+  </section>
+
   <section class="card" id="inputCard">
     <div class="stack">
       <label for="used" data-i="usedWeek"></label>

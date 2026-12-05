@@ -106,6 +106,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await focus(); await sleep(500);
   check("Past reset time -> line says 已重置 instead of an old %", /已重置/.test(await page.locator("#sess").innerText()) && !/80%/.test(await page.locator("#sess").innerText()));
 
+  // 9b. three-in-one card: three tiles with links; ChatGPT numbers typed in are saved, shown and carried into the Gist without touching the weekly plan
+  const links = await page.$$eval("#trioGrid .ai a", as => as.map(x => x.href));
+  check("Three-in-one: Claude / ChatGPT / Gemini tiles each link to their site", links.length === 3 && /claude\.ai/.test(links[0]) && /chatgpt\.com/.test(links[1]) && /gemini\.google\.com/.test(links[2]), links.join(" "));
+  const wk0 = await txt();
+  await page.click('[data-edit="chatgpt"]'); await page.fill("#ai5", "92"); await page.fill("#aiw", "40"); await page.click("#aiSave"); await sleep(1800);
+  const tile = await page.locator('#trioGrid .ai[data-k="chatgpt"]').innerText();
+  check("ChatGPT tile shows 60% left this week, 5-hour 92% -> 快用完; weekly Claude number unchanged", /60%/.test(tile) && /快用完/.test(tile) && (await txt()) === wk0, tile.replace(/\n/g, " "));
+  check("ChatGPT numbers synced into the Gist (ai.chatgpt), Claude weekly fields intact", getGist().ai && getGist().ai.chatgpt && getGist().ai.chatgpt.s5 === 92 && getGist().ai.chatgpt.wk === 40 && typeof getGist().weekly_usage === "number", JSON.stringify(getGist()));
+
   // 10. planning data still there after all this
   ls = await LS();
   check("localStorage planner data intact (key cup.v2, seen.keep still there, token + gist id kept)", ls.seen.keep === 1 && await page.evaluate(() => localStorage.getItem("cup.tok") === "ghp_fake" && localStorage.getItem("cup.gist") === "g123"));
