@@ -4,7 +4,7 @@
 //   weekly_usage  weekly % used (the explicit field)        used  same number, kept as a legacy mirror so older planner copies still read it
 //   dow/hh/mm     weekly reset (0 = Sunday, local time)     weekly_reset  the reset text shown on the page (informational)
 //   ts            time of the last change (newest wins)
-//   session_usage 5-hour session % used (2.0.0)              session_reset  ISO time the 5-hour window resets (null = unknown)
+//   session_usage 5-hour session % used (1.8.0)              session_reset  ISO time the 5-hour window resets (null = unknown)
 //   session_at    when that session number was read
 // Existing fields are preserved. Only a clearly validated weekly reading is ever written; the session rides along with it and is
 // left untouched when a reading carries none.

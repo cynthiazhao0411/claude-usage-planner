@@ -4,7 +4,7 @@
 //   GET https://claude.ai/api/organizations/{id}/usage -> { five_hour: {utilization, resets_at}, seven_day: {utilization, resets_at}, ... }
 // This is the same data the Settings -> Usage page draws, but it is an UNDOCUMENTED endpoint: if claude.ai changes it, fetchUsage() throws / returns
 // ok:false and the caller falls back to reading the usage page (parse.js). seven_day drives the weekly planner; five_hour (the 5-hour session) is carried
-// alongside as reading.session = { used, resetIso } (2.0.0) and is shown separately -- it never changes the weekly number or the daily budget.
+// alongside as reading.session = { used, resetIso } (1.8.0) and is shown separately -- it never changes the weekly number or the daily budget.
 // Pure functions (fetch is passed in), so the same file runs in the service worker, inside a claude.ai tab, and in Node tests.
 (function (root) {
   const BASE = "https://claude.ai";

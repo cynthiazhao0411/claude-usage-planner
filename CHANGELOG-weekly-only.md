@@ -75,10 +75,7 @@
 - manifest  1.7.0, permission `webRequest`; default refresh interval 3 -> 1 min (migrated once).
 - tools/test-extension  New usage-api.test.js (21 cases), capture.test.js (29 cases); view.test.js +6; alarm / diag / route tests updated to the new behaviour. popup.test.js P14c/d and chain.test.js ("only Current Session") fail the same way on the original v35 (P14 is timezone dependent: passes with TZ=UTC).
 
-# extension 2.0.0 + planner cup-v31: 5-hour session + no background timer
-- usage-api.js: five_hour -> reading.session { used, resetIso } (toSession); seven_day handling unchanged.
-- background.js: stores `session`; Gist write signature includes the session; alarms, refreshMin and the browser-start capture removed (reads only on user actions).
-- gist.js: writes session_usage / session_reset / session_at; other stray *session* keys still dropped.
-- popup: "5 小时窗口" line under the gauge + "5-Hour Session" row; timer setting removed. manifest 2.0.0, no "alarms" permission.
-- app.js / index.html / style.css: planner shows the same line from the Gist and carries the session fields along on its own pushes. sw.js cup-v30 -> cup-v31.
-- tests: all suites pass (TZ=UTC); alarm.test.js now checks that no timer exists.
+# extension 1.8.0 + planner cup-v31: 5-hour session
+- usage-api.js: five_hour -> reading.session { used, resetIso }; seven_day unchanged. background.js stores `session`; Gist gets session_usage / session_reset / session_at.
+- popup: "5 小时窗口" line + "5-Hour Session" row. planner: same line from the Gist; its own pushes keep the session fields. sw.js cup-v31.
+- Capture triggers, background timer and all other behaviour unchanged.

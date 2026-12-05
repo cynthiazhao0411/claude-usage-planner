@@ -63,9 +63,9 @@ const BUD = require(path.join(SRC, "budget.js"));
   check("P6 usage tab closed: 页面未就绪 + last reading shown as 上次读数 (not a live 读取成功)", /65%/.test(a) && /页面未就绪/.test(a) && /显示上次读数/.test(a) && !/读取成功 ·/.test(a), a);
 
   // ---- P7: token save / change
-  await pp.fill("#tok", "ghp_FAKE_TOKEN_ONE"); await pp.click("#save"); await sleep(600);
+  await pp.fill("#tok", "ghp_FAKE_TOKEN_ONE"); await pp.fill("#rm", "7"); await pp.click("#save"); await sleep(600);
   s = await E.store(["token", "refreshMin"]);
-  check("P7 token saved (no timer setting any more), input cleared, placeholder says 已保存", s.token === "ghp_FAKE_TOKEN_ONE" && s.refreshMin === undefined && (await pp.locator("#rm").count()) === 0 && (await pp.inputValue("#tok")) === "" && /已保存/.test(await pp.getAttribute("#tok", "placeholder")));
+  check("P7 token saved and refresh interval saved (7), input cleared, placeholder says 已保存", s.token === "ghp_FAKE_TOKEN_ONE" && s.refreshMin === 7 && (await pp.inputValue("#tok")) === "" && /已保存/.test(await pp.getAttribute("#tok", "placeholder")));
   await pp.fill("#tok", "ghp_FAKE_TOKEN_TWO"); await pp.click("#save"); await sleep(600);
   check("P8 token can be changed", (await E.store("token")).token === "ghp_FAKE_TOKEN_TWO");
   await pp.evaluate(() => { document.getElementById("set").open = true; document.getElementById("adv").open = true; });

@@ -150,9 +150,12 @@ const claudePages = ctx => ctx.pages().filter(p => /claude\.ai/.test(p.url()));
   check("H3 switching to a claude.ai tab triggers a capture (throttled to once per 15 s)", (await E.n()) > nH3, `${nH3} -> ${await E.n()}`);
   const nH4 = await E.n(); await other.bringToFront(); await sleep(300); await tab.bringToFront(); await sleep(1500);
   check("H4 flipping back within 15 s does not hammer the API", (await E.n()) === nH4, `${nH4} -> ${await E.n()}`);
-  // no timer (2.0.0): with nothing done for a while, the API is not called again
-  const nT = await E.n(); await other.bringToFront(); await sleep(5000);
-  check("H5 no background timer: idle for 5 s on another tab -> no capture", (await E.n()) === nT, `${nT} -> ${await E.n()}`);
+  // timer
+  await E.sw.evaluate(() => chrome.storage.local.set({ refreshMin: 1 })); await sleep(800);
+  const al = await E.sw.evaluate(() => chrome.alarms.get("cup-auto")); const nT = await E.n();
+  await E.sw.evaluate(() => chrome.alarms.create("cup-auto", { when: Date.now() + 800, periodInMinutes: 1 })); await sleep(3500);
+  const au = (await E.store("auto")).auto;
+  check("H5 the 1-minute timer exists and each tick performs a real capture (no tab reload)", al && al.periodInMinutes === 1 && (await E.n()) > nT && au.lastTick && au.lastTick.action === "capture" && au.lastTick.ok === true && au.lastTick.via === "api", JSON.stringify({ al, au }));
   await E.ctx.close();
 
   console.log(failed ? `\n${failed} FAILED` : "\nall capture cases passed"); process.exit(failed ? 1 : 0);

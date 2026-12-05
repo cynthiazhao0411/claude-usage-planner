@@ -91,7 +91,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check("Manual +1 -> Gist weekly_usage=31 & used=31, weekly_reset kept", g.weekly_usage === 31 && g.used === 31 && g.weekly_reset === "Resets Monday 12:00 AM", JSON.stringify(g));
   check("Same Gist PATCHed (no second Gist created)", calls.includes("PATCH /gists/g123") && !calls.some(c => c.startsWith("POST")), calls.join(" | "));
 
-  // 9. 5-hour session (2.0.0): hidden while the Gist has none; shown on its own line once the extension writes it; the weekly number is untouched;
+  // 9. 5-hour session (1.8.0): hidden while the Gist has none; shown on its own line once the extension writes it; the weekly number is untouched;
   //    a planner push carries the session fields along instead of erasing them
   check("No 5-hour line while the Gist has no session", await page.locator("#sess").isHidden());
   const rs = new Date(Date.now() + 2 * 3600e3).toISOString();

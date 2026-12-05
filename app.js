@@ -244,7 +244,7 @@ const hhmm = () => new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", min
 const syncErr = e => "同步失败：" + (/^40[13]$/.test(e.message) ? "令牌无效或没有 gist 权限" : "网络或令牌有问题");
 // Gist format: weekly_usage is the explicit weekly field; `used` is a legacy mirror (older planner copies / older extension versions read it).
 // weekly_reset is the reset text the extension saw on the usage page (informational; dow/hh/mm are what the planner uses).
-// session_usage / session_reset / session_at: the 5-hour session written by the extension (2.0.0); the planner only carries them along so a push never erases them.
+// session_usage / session_reset / session_at: the 5-hour session written by the extension (1.8.0); the planner only carries them along so a push never erases them.
 const payload = () => JSON.stringify({ weekly_usage: S.used, used: S.used, dow: S.dow, hh: S.hh, mm: S.mm, ts: S.ts, ...(S.wreset ? { weekly_reset: S.wreset } : {}),
   ...(S.sess ? { session_usage: S.sess.used, session_reset: S.sess.reset, session_at: S.sess.at } : {}) });
 // 5-hour session from the Gist -> S.sess, newest reading wins. Shown on its own line; never touches the weekly plan.
@@ -262,7 +262,7 @@ function drawSession() {
   if (!s) return;
   const stale = isFinite(t) && t <= now;
   el.classList.toggle("stale", stale);
-  el.textContent = stale ? `5 小时窗口：${hm(t)} 已重置，下次使用后更新` : `5 小时窗口：已用 ${fmt(s.used)}%` + (isFinite(t) ? ` · ${hm(t)} 重置` : "");
+  el.textContent = stale ? `5 小时窗口：${hm(t)} 已重置，下次读取后更新` : `5 小时窗口：已用 ${fmt(s.used)}%` + (isFinite(t) ? ` · ${hm(t)} 重置` : "");
 }
 const readWeekly = d => { const v = [d && d.weekly_usage, d && d.used].find(x => x !== null && x !== "" && isFinite(parseFloat(x))); return v === undefined ? NaN : parseFloat(v); };  // new field first, old `used` as fallback
 async function ensureGist() {  // find the sync Gist (so a second device reuses it) or create it
